@@ -21,7 +21,7 @@ TEST(DFAConstruction, ConvertsEpsilonTransitionsAndPreservesAcceptPriority) {
     EXPECT_EQ(dfa.getStartState(), 0);
     EXPECT_EQ(
         dfa.getTable().getAlphabet(),
-        (std::unordered_set<char>{'a', 'b'}));
+        (std::unordered_set{'a', 'b'}));
     EXPECT_EQ(dfa.getTable().getNextState(0, 'a'), 1);
     EXPECT_EQ(dfa.getTable().getNextState(0, 'b'), 2);
 
@@ -47,7 +47,7 @@ TEST(DFAConstruction, OmitsTransitionsToEmptySubsets) {
     EXPECT_EQ(dfa.getTable().getNextState(accepting, 'b'), -1);
     EXPECT_EQ(
         dfa.getTable().getAlphabet(),
-        (std::unordered_set<char>{'a'}));
+        std::unordered_set{'a'});
 }
 
 TEST(DFAConstruction, HandlesNFAWithoutTransitionsOrAcceptingStates) {

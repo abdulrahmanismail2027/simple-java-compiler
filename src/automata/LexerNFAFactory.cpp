@@ -4,6 +4,7 @@
 #include "regex/RegexParser.h"
 #include "regex/RegexPreprocessor.h"
 
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,11 +17,9 @@ std::string decodePunctuation(const std::string& punctuation) {
 
     for (std::size_t i = 0; i < punctuation.size(); ++i) {
         if (punctuation[i] == '\\' && i + 1 < punctuation.size()) {
-            const char next = punctuation[i + 1];
-
             // The rules file uses these escapes to represent
             // literal parentheses.
-            if (next == '(' || next == ')') {
+            if (const char next = punctuation[i + 1]; next == '(' || next == ')') {
                 result.push_back(next);
                 ++i;
                 continue;
@@ -36,7 +35,7 @@ std::string decodePunctuation(const std::string& punctuation) {
 } // namespace
 
 NFA LexerNFAFactory::build(const ParsedRules& rules) {
-    RegexPreprocessor preprocessor(rules);
+    const RegexPreprocessor preprocessor(rules);
     std::vector<NFA> tokenNFAs;
 
     int priority = 0;

@@ -1,7 +1,6 @@
 
 #include <gtest/gtest.h>
 
-#include "automata/AcceptState.h"
 #include "automata/NFA.h"
 #include "automata/NFATransitionTable.h"
 #include "automata/ThompsonConstructor.h"
@@ -29,28 +28,11 @@ NFA buildNFA(const std::string& regex) {
     return ThompsonConstructor::construct(ast.get());
 }
 
-// Verify that a transition exists.
-void expectTransition(
-    const NFA& nfa,
-    int from,
-    char symbol,
-    int to
-) {
-    const StateSet destinations =
-        nfa.getTable().getTransitions(from, symbol);
-
-    EXPECT_TRUE(destinations.contains(to))
-        << "Expected transition from state " << from
-        << " to state " << to
-        << " with symbol value "
-        << static_cast<int>(symbol);
-}
-
 // Verify that an exact set of destinations exists.
 void expectDestinations(
     const NFA& nfa,
-    int from,
-    char symbol,
+    const int from,
+    const char symbol,
     const StateSet& expected
 ) {
     EXPECT_EQ(
@@ -60,10 +42,10 @@ void expectDestinations(
 }
 
 // Verify the NFA has exactly one accepting state.
-void expectSingleAcceptState(const NFA& nfa, int expected) {
+void expectSingleAcceptState(const NFA& nfa, const int expected) {
     const auto& acceptStates = nfa.getAcceptStates();
 
-    ASSERT_EQ(acceptStates.size(), 1);
+    ASSERT_EQ(acceptStates.size(), 1u);
     EXPECT_TRUE(acceptStates.contains(expected));
 }
 
@@ -389,8 +371,8 @@ TEST(ThompsonConstructorTest, EachConstructionStartsFromStateZero) {
 
 TEST(ThompsonConstructorTest, RejectsNullAst) {
     EXPECT_THROW(
-        ThompsonConstructor::construct(
-            static_cast<const RegexNode*>(nullptr)
+        (void)ThompsonConstructor::construct(
+            nullptr
         ),
         std::invalid_argument
     );
@@ -400,7 +382,7 @@ TEST(ThompsonConstructorTest, RejectsConcatenationWithoutChildren) {
     const RegexNode root(RegexNodeType::Concatenation);
 
     EXPECT_THROW(
-        ThompsonConstructor::construct(root),
+        (void)ThompsonConstructor::construct(root),
         std::invalid_argument
     );
 }
@@ -409,7 +391,7 @@ TEST(ThompsonConstructorTest, RejectsAlternationWithoutChildren) {
     const RegexNode root(RegexNodeType::Alternation);
 
     EXPECT_THROW(
-        ThompsonConstructor::construct(root),
+        (void)ThompsonConstructor::construct(root),
         std::invalid_argument
     );
 }
@@ -418,7 +400,7 @@ TEST(ThompsonConstructorTest, RejectsKleeneStarWithoutChild) {
     const RegexNode root(RegexNodeType::KleeneStar);
 
     EXPECT_THROW(
-        ThompsonConstructor::construct(root),
+        (void)ThompsonConstructor::construct(root),
         std::invalid_argument
     );
 }
@@ -427,7 +409,7 @@ TEST(ThompsonConstructorTest, RejectsPositiveClosureWithoutChild) {
     const RegexNode root(RegexNodeType::PositiveClosure);
 
     EXPECT_THROW(
-        ThompsonConstructor::construct(root),
+        (void)ThompsonConstructor::construct(root),
         std::invalid_argument
     );
 }
@@ -446,7 +428,7 @@ TEST(ThompsonConstructorTest, RejectsUnaryNodeWithTwoChildren) {
     root.right->symbol = 'b';
 
     EXPECT_THROW(
-        ThompsonConstructor::construct(root),
+        (void)ThompsonConstructor::construct(root),
         std::invalid_argument
     );
 }

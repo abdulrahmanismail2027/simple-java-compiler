@@ -1,11 +1,14 @@
 #include "io/RuleParser.h"
+#include <cctype>
 #include <fstream>
 #include <stdexcept>
+#include <utility>
 
 RuleParser::RuleParser(std::string path) : file_path(std::move(path)) {}
 
 void RuleParser::skipWhitespace() {
-    while (pos < current_line.length() && std::isspace(current_line[pos])) {
+    while (pos < current_line.length() &&
+           std::isspace(static_cast<unsigned char>(current_line[pos]))) {
         pos++;
     }
 }
@@ -22,12 +25,17 @@ std::string RuleParser::consumeWord(const std::string& delimiters) {
     while (pos < current_line.length()) {
         const char c = current_line[pos];
 
-        if (std::isspace(c) || delimiters.find(c) != std::string::npos) {
+        if (std::isspace(static_cast<unsigned char>(c)) ||
+            delimiters.find(c) != std::string::npos) {
             break;
         }
 
         if (c == '\\') {
             word += consume();
+            if (pos >= current_line.length()) {
+                throw std::runtime_error(
+                    "Syntax Error: Incomplete escape sequence at end of line.");
+            }
             word += consume();
         } else {
             word += consume();
@@ -80,7 +88,7 @@ void RuleParser::parseRule(ParsedRules& rules) {
     while (true) {
         std::string chunk = consumeWord();
         if (chunk.empty()) break;
-        if (op == ':' && !rhs.empty()) {
+        if (!rhs.empty()) {
             rhs += ' ';
         }
         rhs += chunk;
@@ -102,7 +110,7 @@ ParsedRules RuleParser::parse() {
     std::ifstream file(file_path);
 
     if (!file.is_open()) {
-        throw std::runtime_error("Error: Could not open lexical rules file at " + file_path);
+        throw std::runtime_error("Could not open lexical rules file at " + file_path);
     }
 
     while (std::getline(file, current_line)) {

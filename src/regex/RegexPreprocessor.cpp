@@ -1,8 +1,8 @@
 #include "regex/RegexPreprocessor.h"
 
 #include <cctype>
+#include <cstddef>
 #include <stdexcept>
-#include <algorithm>
 
 RegexPreprocessor::RegexPreprocessor(const ParsedRules& rules) : rules(rules) {}
 
@@ -26,37 +26,50 @@ std::string RegexPreprocessor::expandRanges(const std::string& regex) {
             continue;
         }
 
-        // Expand simple ranges such as a-z and 0-9.
-        if (i + 2 < regex.size() &&
-            regex[i + 1] == '-' &&
-            regex[i] != '(' &&
-            regex[i] != ')' &&
-            regex[i] != '|' &&
-            regex[i + 2] != '(' &&
-            regex[i + 2] != ')' &&
-            regex[i + 2] != '|') {
+        // Expand simple ranges such as a-z and 0 - 9 (with optional spaces around '-').
+        const auto isRangeEndpoint = [](const char c) {
+            return !std::isspace(static_cast<unsigned char>(c)) &&
+                   c != '(' && c != ')' && c != '|' && c != '\\';
+        };
 
-            const unsigned char first =
-                static_cast<unsigned char>(regex[i]);
-            const unsigned char last =
-                static_cast<unsigned char>(regex[i + 2]);
-
-            if (last < first) {
-                throw std::runtime_error("Invalid descending character range");
+        if (isRangeEndpoint(regex[i])) {
+            std::size_t dash = i + 1;
+            while (dash < regex.size() &&
+                   std::isspace(static_cast<unsigned char>(regex[dash]))) {
+                ++dash;
             }
 
-            result += '(';
-
-            for (unsigned int c = first; c <= last; ++c) {
-                if (c != first) {
-                    result += '|';
+            if (dash < regex.size() && regex[dash] == '-') {
+                std::size_t last_idx = dash + 1;
+                while (last_idx < regex.size() &&
+                       std::isspace(static_cast<unsigned char>(regex[last_idx]))) {
+                    ++last_idx;
                 }
-                result += static_cast<char>(c);
-            }
 
-            result += ')';
-            i += 3;
-            continue;
+                if (last_idx < regex.size() && isRangeEndpoint(regex[last_idx])) {
+                    const auto first =
+                        static_cast<unsigned char>(regex[i]);
+                    const auto last =
+                        static_cast<unsigned char>(regex[last_idx]);
+
+                    if (last < first) {
+                        throw std::runtime_error("Invalid descending character range");
+                    }
+
+                    result += '(';
+
+                    for (unsigned int c = first; c <= last; ++c) {
+                        if (c != first) {
+                            result += '|';
+                        }
+                        result += static_cast<char>(c);
+                    }
+
+                    result += ')';
+                    i = last_idx + 1;
+                    continue;
+                }
+            }
         }
 
         result += regex[i++];
@@ -108,10 +121,10 @@ std::string RegexPreprocessor::expandRegex(
             if (ranged.compare(i, name.size(), name) == 0) {
                 // Word-boundary check: ensure the match is not part
                 // of a longer identifier (e.g. "digit" inside "digital").
-                const bool leftOk  = (i == 0) ||
+                const bool leftOk  = i == 0 ||
                     (!std::isalnum(static_cast<unsigned char>(ranged[i - 1])) &&
                      ranged[i - 1] != '_');
-                const bool rightOk = (i + name.size() >= ranged.size()) ||
+                const bool rightOk = i + name.size() >= ranged.size() ||
                     (!std::isalnum(static_cast<unsigned char>(ranged[i + name.size()])) &&
                      ranged[i + name.size()] != '_');
 

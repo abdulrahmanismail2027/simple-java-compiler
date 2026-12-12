@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -14,7 +15,7 @@ struct ParsedRules {
 class RuleParser {
     std::string file_path;
     std::string current_line;
-    size_t pos = 0;
+    std::size_t pos = 0;
 
     void skipWhitespace();
 

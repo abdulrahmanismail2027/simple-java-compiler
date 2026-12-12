@@ -1,10 +1,10 @@
 #include "regex/RegexParser.h"
 
+#include <cstddef>
 #include <stdexcept>
 #include <utility>
 #include <memory>
 #include <string>
-#include "regex/RegexNode.h"
 
 RegexParser::RegexParser(std::string regex) : regex(std::move(regex)) {}
 
@@ -85,10 +85,10 @@ std::unique_ptr<RegexNode> RegexParser::parseRepetition() {
             );
         }
 
-        char op = regex[pos++];
+        const char op = regex[pos++];
 
         RegexNodeType type =
-            (op == '*')
+            op == '*'
                 ? RegexNodeType::KleeneStar
                 : RegexNodeType::PositiveClosure;
 
@@ -108,7 +108,7 @@ std::unique_ptr<RegexNode> RegexParser::parseAtom() {
         throw std::runtime_error("Unexpected end of regular expression");
     }
 
-    char c = regex[pos++];
+    const char c = regex[pos++];
 
     if (c == '(') {
         if (pos < regex.size() && regex[pos] == ')') {
@@ -130,7 +130,7 @@ std::unique_ptr<RegexNode> RegexParser::parseAtom() {
             throw std::runtime_error("Incomplete escape sequence");
         }
 
-        char escaped = regex[pos++];
+        const char escaped = regex[pos++];
 
         if (escaped == 'L') {
             return std::make_unique<RegexNode>(RegexNodeType::Epsilon);
@@ -157,7 +157,7 @@ bool RegexParser::startsAtom() const {
         return false;
     }
 
-    char c = regex[pos];
+    const char c = regex[pos];
 
     return c != ')' && c != '|';
 }

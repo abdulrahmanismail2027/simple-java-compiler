@@ -1,9 +1,11 @@
 #include "automata/DFA.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <queue>
+#include <ranges>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -12,7 +14,7 @@
 #include <vector>
 
 DFA DFA::minimize() const {
-    std::vector<int> states{start_state};
+    std::vector states{start_state};
     std::map<int, std::size_t> state_indices{{start_state, 0}};
     std::queue<int> pending;
     pending.push(start_state);
@@ -37,12 +39,12 @@ DFA DFA::minimize() const {
         }
     }
 
-    const std::vector<char> alphabet(
+    const std::vector alphabet(
         reachable_alphabet.begin(), reachable_alphabet.end());
     const std::size_t real_state_count = states.size();
     const std::size_t sink_index = real_state_count;
     std::size_t total_state_count = real_state_count;
-    std::vector<std::vector<std::size_t>> transitions(
+    std::vector transitions(
         real_state_count, std::vector<std::size_t>(alphabet.size()));
 
     bool has_missing_transition = false;
@@ -68,10 +70,9 @@ DFA DFA::minimize() const {
     if (has_missing_transition) {
         ++total_state_count;
         transitions.emplace_back(alphabet.size(), sink_index);
-        std::fill(
-            transitions[sink_index].begin(),
-            transitions[sink_index].end(),
-            sink_index);
+        std::ranges::fill(transitions[sink_index]
+                          ,
+                          sink_index);
     }
 
     using AcceptSignature = std::tuple<bool, int, std::string>;
@@ -95,8 +96,8 @@ DFA DFA::minimize() const {
     }
 
     int next_partition_id = 0;
-    for (auto &entry : initial_partition_ids) {
-        auto &partition_id = entry.second;
+    for (auto &val: initial_partition_ids | std::views::values) {
+        auto &partition_id = val;
         partition_id = next_partition_id++;
     }
 
@@ -115,7 +116,7 @@ DFA DFA::minimize() const {
         for (std::size_t state_index = 0;
              state_index < total_state_count;
              ++state_index) {
-            std::vector<int> signature{partitions[state_index]};
+            std::vector signature{partitions[state_index]};
             for (const std::size_t destination : transitions[state_index]) {
                 signature.push_back(partitions[destination]);
             }
@@ -124,8 +125,8 @@ DFA DFA::minimize() const {
         }
 
         next_partition_id = 0;
-        for (auto &entry : refined_partition_ids) {
-            auto &partition_id = entry.second;
+        for (auto &val: refined_partition_ids | std::views::values) {
+            auto &partition_id = val;
             partition_id = next_partition_id++;
         }
 
@@ -145,7 +146,7 @@ DFA DFA::minimize() const {
 
     std::vector<std::size_t> representatives(
         static_cast<std::size_t>(
-            *std::max_element(partitions.begin(), partitions.end()) + 1));
+            *std::ranges::max_element(partitions) + 1));
     for (std::size_t state_index = 0;
          state_index < total_state_count;
          ++state_index) {
@@ -166,12 +167,11 @@ DFA DFA::minimize() const {
         const bool is_accepting =
             state_index < real_state_count &&
             accept_states.contains(states[state_index]);
-        const bool transitions_only_to_self = std::all_of(
-            transitions[state_index].begin(),
-            transitions[state_index].end(),
-            [&partitions, partition](const std::size_t destination) {
-                return partitions[destination] == partition;
-            });
+        const bool transitions_only_to_self = std::ranges::all_of(transitions[state_index]
+                                                                  ,
+                                                                  [&partitions, partition](const std::size_t destination) {
+                                                                      return partitions[destination] == partition;
+                                                                  });
         if (!is_accepting && transitions_only_to_self) {
             sink_partition = partition;
             break;
@@ -194,8 +194,7 @@ DFA DFA::minimize() const {
         const int minimized_state = static_cast<int>(current);
 
         if (representative < real_state_count) {
-            const auto accept = accept_states.find(states[representative]);
-            if (accept != accept_states.end()) {
+            if (const auto accept = accept_states.find(states[representative]); accept != accept_states.end()) {
                 minimized.addAcceptState(AcceptState(
                     minimized_state,
                     accept->second.priority,

@@ -1,17 +1,18 @@
 
 #include <gtest/gtest.h>
 
-#include "../../include/regex/RegexParser.h"
+#include "regex/RegexParser.h"
 
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace {
 
 using NodePtr = std::unique_ptr<RegexNode>;
 
-NodePtr symbol(char c) {
+NodePtr symbol(const char c) {
     auto node = std::make_unique<RegexNode>(
         RegexNodeType::Symbol
     );
@@ -350,7 +351,7 @@ TEST(RegexParserTest, ParsesComplexRegexAndMatchesEntireExpectedTree) {
     // │           └── Symbol('d')
     // └── Epsilon
 
-    auto expected = binary(
+    const auto expected = binary(
         RegexNodeType::Concatenation,
 
         binary(

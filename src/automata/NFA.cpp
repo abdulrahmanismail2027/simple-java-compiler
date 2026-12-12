@@ -1,6 +1,7 @@
 #include "automata/NFA.h"
 #include <algorithm>
 #include <limits>
+#include <ranges>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -12,7 +13,7 @@ void NFA::addTransition(const int from_state, const char input, const int to_sta
 }
 
 std::set<int> NFA::epsilonClosure(std::set<int> states) const {
-    std::vector<int> pending(states.begin(), states.end());
+    std::vector pending(states.begin(), states.end());
 
     while (!pending.empty()) {
         const int state = pending.back();
@@ -73,8 +74,7 @@ NFA NFA::combine(const std::vector<NFA>& nfas) {
              source.getTable().getTable()) {
             states.insert(from);
 
-            for (const auto& [symbol, destinations] : transitions) {
-                (void)symbol;
+            for (const auto &destinations: transitions | std::views::values) {
                 states.insert(
                     destinations.begin(),
                     destinations.end()
@@ -123,10 +123,8 @@ NFA NFA::combine(const std::vector<NFA>& nfas) {
         }
 
         // Preserve accepting-state metadata.
-        for (const auto& [id, accept] :
-             source.getAcceptStates()) {
-            (void)id;
-
+        for (const auto &accept:
+             source.getAcceptStates() | std::views::values) {
             combined.addAcceptState(
                 AcceptState(
                     remap.at(accept.id),

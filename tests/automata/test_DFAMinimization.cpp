@@ -2,6 +2,7 @@
 
 #include "automata/DFA.h"
 
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <unordered_set>
@@ -10,16 +11,15 @@
 namespace {
 
 std::size_t reachableStateCount(const DFA &dfa) {
-    std::unordered_set<int> visited{dfa.getStartState()};
-    std::vector<int> pending{dfa.getStartState()};
+    std::unordered_set visited{dfa.getStartState()};
+    std::vector pending{dfa.getStartState()};
     const auto &alphabet = dfa.getTable().getAlphabet();
 
     while (!pending.empty()) {
         const int state = pending.back();
         pending.pop_back();
         for (const char symbol : alphabet) {
-            const int next = dfa.getTable().getNextState(state, symbol);
-            if (next != -1 && visited.insert(next).second) {
+            if (const int next = dfa.getTable().getNextState(state, symbol); next != -1 && visited.insert(next).second) {
                 pending.push_back(next);
             }
         }
@@ -102,7 +102,7 @@ TEST(DFAMinimization, DoesNotMergeAcceptingStatesWithDifferentTokenClasses) {
     const DFA minimized = dfa.minimize();
 
     EXPECT_EQ(reachableStateCount(minimized), 3u);
-    EXPECT_EQ(minimized.getAcceptStates().size(), 2);
+    EXPECT_EQ(minimized.getAcceptStates().size(), 2u);
 }
 
 TEST(DFAMinimization, DoesNotMergeAcceptingStatesWithDifferentPriorities) {
@@ -119,7 +119,7 @@ TEST(DFAMinimization, DoesNotMergeAcceptingStatesWithDifferentPriorities) {
     const DFA minimized = dfa.minimize();
 
     EXPECT_EQ(reachableStateCount(minimized), 3u);
-    EXPECT_EQ(minimized.getAcceptStates().size(), 2);
+    EXPECT_EQ(minimized.getAcceptStates().size(), 2u);
 }
 
 TEST(DFAMinimization, RemovesUnreachableStates) {
@@ -136,9 +136,9 @@ TEST(DFAMinimization, RemovesUnreachableStates) {
     EXPECT_EQ(reachableStateCount(minimized), 2u);
     EXPECT_EQ(
         minimized.getTable().getAlphabet(),
-        (std::unordered_set<char>{'a'}));
+        std::unordered_set{'a'});
     EXPECT_EQ(minimized.getTable().getNextState(0, 'b'), -1);
-    ASSERT_EQ(minimized.getAcceptStates().size(), 1);
+    ASSERT_EQ(minimized.getAcceptStates().size(), 1u);
     EXPECT_EQ(minimized.getAcceptStates().begin()->second.token_class, "reachable");
     expectEquivalentUpTo(dfa, minimized, {'a'}, 5);
 }
@@ -155,7 +155,7 @@ TEST(DFAMinimization, OmitsTransitionsToRejectingSink) {
 
     EXPECT_EQ(
         minimized.getTable().getAlphabet(),
-        (std::unordered_set<char>{'a'}));
+        std::unordered_set{'a'});
     EXPECT_EQ(minimized.getTable().getNextState(0, 'b'), -1);
     EXPECT_EQ(minimized.getTable().getNextState(1, 'b'), -1);
     expectEquivalentUpTo(dfa, minimized, {'a', 'b'}, 5);

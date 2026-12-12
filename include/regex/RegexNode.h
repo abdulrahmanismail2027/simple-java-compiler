@@ -1,7 +1,6 @@
 #pragma once
 
 #include <memory>
-#include <string>
 
 enum class RegexNodeType {
     Symbol,
@@ -22,5 +21,5 @@ struct RegexNode {
     std::unique_ptr<RegexNode> left;
     std::unique_ptr<RegexNode> right;
 
-    explicit RegexNode(RegexNodeType type) : type(type) {}
+    explicit RegexNode(const RegexNodeType type) : type(type) {}
 };

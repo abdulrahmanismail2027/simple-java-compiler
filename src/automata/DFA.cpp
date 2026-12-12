@@ -1,6 +1,7 @@
 #include "automata/DFA.h"
 #include "automata/NFA.h"
 
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <set>
@@ -39,7 +40,7 @@ DFA DFA::fromNFA(const NFA &nfa) {
     for (std::size_t current_id = 0;
          current_id < dfa_states.size();
          ++current_id) {
-        const StateSet current_states = dfa_states[current_id];
+        const StateSet& current_states = dfa_states[current_id];
         const int dfa_state_id = static_cast<int>(current_id);
 
         const AcceptState *selected_accept = nullptr;

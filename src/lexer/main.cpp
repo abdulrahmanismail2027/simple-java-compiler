@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <ranges>
 #include <set>
 #include <string>
 #include <stdexcept>
@@ -17,11 +19,10 @@ namespace {
 
 std::set<int> getStateIds(const DFA& dfa) {
     const auto& table_states = dfa.getTable().getStates();
-    std::set<int> states(table_states.begin(), table_states.end());
+    std::set states(table_states.begin(), table_states.end());
     states.insert(dfa.getStartState());
 
-    for (const auto& [state, accept] : dfa.getAcceptStates()) {
-        (void)accept;
+    for (const auto &state: dfa.getAcceptStates() | std::views::keys) {
         states.insert(state);
     }
 
@@ -43,7 +44,7 @@ std::string displaySymbol(const char symbol) {
         case '\'':
             return "\\'";
         default:
-            return std::string(1, symbol);
+            return {symbol};
     }
 }
 
@@ -53,10 +54,10 @@ void printTransitionTable(const DFA& dfa) {
     const auto& transitions = transition_table.getTable();
     const auto& accepting_states = dfa.getAcceptStates();
 
-    std::vector<char> alphabet(
+    std::vector alphabet(
         transition_table.getAlphabet().begin(),
         transition_table.getAlphabet().end());
-    std::sort(alphabet.begin(), alphabet.end());
+    std::ranges::sort(alphabet);
 
     std::cout << "\nMinimized DFA transition table\n";
     std::cout << "Start state: " << dfa.getStartState() << '\n';
@@ -75,8 +76,7 @@ void printTransitionTable(const DFA& dfa) {
         std::cout << state << " | "
                   << (state == dfa.getStartState() ? "yes" : "no") << " | ";
 
-        const auto accept = accepting_states.find(state);
-        if (accept == accepting_states.end()) {
+        if (const auto accept = accepting_states.find(state); accept == accepting_states.end()) {
             std::cout << "no";
         } else {
             std::cout << "yes: " << accept->second.token_class
@@ -84,9 +84,8 @@ void printTransitionTable(const DFA& dfa) {
         }
 
         std::cout << " | ";
-        const auto state_transitions = transitions.find(state);
-        if (state_transitions == transitions.end() ||
-            state_transitions->second.empty()) {
+        if (const auto state_transitions = transitions.find(state); state_transitions == transitions.end() ||
+                                                                    state_transitions->second.empty()) {
             std::cout << '-';
         } else {
             bool first = true;
@@ -127,13 +126,16 @@ std::string readInlineSource(const std::string& path) {
 }
 
 void generateStandaloneLexer(const DFA& dfa, const std::string& path) {
+    if (const std::filesystem::path output_path(path); output_path.has_parent_path()) {
+        std::filesystem::create_directories(output_path.parent_path());
+    }
+
     std::ofstream source(path);
     if (!source) {
         throw std::runtime_error(
             "Could not open generated lexer source file at " + path);
     }
 
-    const auto states = getStateIds(dfa);
     const auto& transitions = dfa.getTable().getTable();
 
     std::vector<std::pair<int, AcceptState>> accepting_states;
@@ -141,12 +143,11 @@ void generateStandaloneLexer(const DFA& dfa, const std::string& path) {
     for (const auto& [state, accept] : dfa.getAcceptStates()) {
         accepting_states.emplace_back(state, accept);
     }
-    std::sort(
-        accepting_states.begin(),
-        accepting_states.end(),
-        [](const auto& left, const auto& right) {
-            return left.first < right.first;
-        });
+    std::ranges::sort(accepting_states
+                      ,
+                      [](const auto& left, const auto& right) {
+                          return left.first < right.first;
+                      });
 
     source << R"cpp(#include <cctype>
 #include <deque>
@@ -159,7 +160,6 @@ void generateStandaloneLexer(const DFA& dfa, const std::string& path) {
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
-#include <vector>
 
 #if __has_include("core/Token.h") && __has_include("core/SymbolTable.h")
 #include "core/SymbolTable.h"
@@ -178,18 +178,7 @@ struct AcceptInfo {
 
 )cpp"
            << "const int kStartState = "
-           << dfa.getStartState() << ";\n"
-              "const std::vector<int> kStates = {";
-
-    bool first = true;
-    for (const int state : states) {
-        if (!first) {
-            source << ", ";
-        }
-        source << state;
-        first = false;
-    }
-    source << "};\n\n"
+           << dfa.getStartState() << ";\n\n"
               "const std::map<int, std::map<char, int>> kTransitions = {\n";
 
     for (const auto& [state, outgoing] : transitions) {

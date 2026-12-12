@@ -10,18 +10,18 @@
 #include "regex/RegexPreprocessor.h"
 
 static std::string createTempFile(const std::string& filename, const std::string& content) {
-    auto path = std::filesystem::temp_directory_path() / filename;
+    const auto path = std::filesystem::temp_directory_path() / filename;
     std::ofstream out(path);
     out << content;
     return path.string();
 }
 
 TEST(RuleParserTest, ParseKeywords) {
-    std::string file = createTempFile("test_keywords.txt", "{ boolean int float }\n");
+    const std::string file = createTempFile("test_keywords.txt", "{ boolean int float }\n");
     RuleParser parser(file);
     const ParsedRules rules = parser.parse();
 
-    ASSERT_EQ(rules.keywords.size(), 3);
+    ASSERT_EQ(rules.keywords.size(), 3u);
     EXPECT_EQ(rules.keywords[0], "boolean");
     EXPECT_EQ(rules.keywords[1], "int");
     EXPECT_EQ(rules.keywords[2], "float");
@@ -30,11 +30,11 @@ TEST(RuleParserTest, ParseKeywords) {
 }
 
 TEST(RuleParserTest, ParsePunctuations) {
-    std::string file = createTempFile("test_punc.txt", "[ ; , \\( \\) { } ]\n");
+    const std::string file = createTempFile("test_punc.txt", "[ ; , \\( \\) { } ]\n");
     RuleParser parser(file);
     const ParsedRules rules = parser.parse();
 
-    ASSERT_GE(rules.punctuations.size(), 6);
+    ASSERT_GE(rules.punctuations.size(), 6u);
     EXPECT_EQ(rules.punctuations[0], ";");
     EXPECT_EQ(rules.punctuations[2], "\\(");
     EXPECT_EQ(rules.punctuations[3], "\\)");
@@ -43,7 +43,7 @@ TEST(RuleParserTest, ParsePunctuations) {
 }
 
 TEST(RuleParserTest, ParseRegularDefinitions) {
-    std::string file = createTempFile("test_defs.txt", "digit = 0-9\nletter = a-z\n");
+    const std::string file = createTempFile("test_defs.txt", "digit = 0-9\nletter = a-z\n");
     RuleParser parser(file);
     const ParsedRules rules = parser.parse();
 
@@ -54,11 +54,11 @@ TEST(RuleParserTest, ParseRegularDefinitions) {
 }
 
 TEST(RuleParserTest, ParseRegularExpressions) {
-    std::string file = createTempFile("test_expr.txt", "assign: =\nrelop: <=\n");
+    const std::string file = createTempFile("test_expr.txt", "assign: =\nrelop: <=\n");
     RuleParser parser(file);
     const ParsedRules rules = parser.parse();
 
-    ASSERT_EQ(rules.regular_expressions.size(), 2);
+    ASSERT_EQ(rules.regular_expressions.size(), 2u);
     EXPECT_EQ(rules.regular_expressions[0].first, "assign");
     EXPECT_EQ(rules.regular_expressions[0].second, "=");
     EXPECT_EQ(rules.regular_expressions[1].first, "relop");
@@ -76,7 +76,7 @@ TEST(RuleParserTest, ExpandsDefinitionAfterLiteralInNumberExponent) {
     const ParsedRules rules = RuleParser(file).parse();
     std::filesystem::remove(file);
 
-    ASSERT_EQ(rules.regular_expressions.size(), 1);
+    ASSERT_EQ(rules.regular_expressions.size(), 1u);
     const std::string expanded = RegexPreprocessor(rules).expand(
         rules.regular_expressions.front().second);
     EXPECT_EQ(expanded.find("Edigits"), std::string::npos);
@@ -94,13 +94,37 @@ TEST(RuleParserTest, ExpandsDefinitionAfterLiteralInNumberExponent) {
     EXPECT_EQ(accept->second.token_class, "num");
 }
 
+TEST(RuleParserTest, ThrowsOnTrailingBackslash) {
+    const std::string file = createTempFile("test_trailing_backslash.txt", "relop: \\\n");
+    RuleParser parser(file);
+
+    EXPECT_THROW((void)parser.parse(), std::runtime_error);
+
+    std::filesystem::remove(file);
+}
+
+TEST(RuleParserTest, ExpandsSpacedRangesAndDefinitionBoundaries) {
+    const std::string file = createTempFile(
+        "test_spaced_range_and_def.txt",
+        "digit = 0 - 9\n"
+        "exp = E digit+\n"
+        "num: 0 - 9+ | digit+ exp\n");
+    const ParsedRules rules = RuleParser(file).parse();
+    std::filesystem::remove(file);
+
+    const DFA dfa = DFA::fromNFA(LexerNFAFactory::build(rules));
+    EXPECT_TRUE(dfa.accepts("42"));
+    EXPECT_TRUE(dfa.accepts("7E12"));
+    EXPECT_FALSE(dfa.accepts("7E"));
+}
+
 TEST(RuleParserTest, ThrowsOnMissingFile) {
     RuleParser parser("non_existent_file_12345.txt");
     EXPECT_THROW((void)parser.parse(), std::runtime_error);
 }
 
 TEST(RuleParserTest, ThrowsOnMissingOperator) {
-    std::string file = createTempFile("test_missing_op.txt", "digit 0-9\n");
+    const std::string file = createTempFile("test_missing_op.txt", "digit 0-9\n");
     RuleParser parser(file);
 
     EXPECT_THROW((void)parser.parse(), std::runtime_error);
@@ -109,7 +133,7 @@ TEST(RuleParserTest, ThrowsOnMissingOperator) {
 }
 
 TEST(RuleParserTest, ThrowsOnMissingLHS) {
-    std::string file = createTempFile("test_missing_lhs.txt", "= 0-9\n");
+    const std::string file = createTempFile("test_missing_lhs.txt", "= 0-9\n");
     RuleParser parser(file);
 
     EXPECT_THROW((void)parser.parse(), std::runtime_error);
@@ -118,7 +142,7 @@ TEST(RuleParserTest, ThrowsOnMissingLHS) {
 }
 
 TEST(RuleParserTest, ThrowsOnMissingRHS) {
-    std::string file = createTempFile("test_missing_rhs.txt", "empty_def =\n");
+    const std::string file = createTempFile("test_missing_rhs.txt", "empty_def =\n");
     RuleParser parser(file);
 
     EXPECT_THROW((void)parser.parse(), std::runtime_error);
@@ -127,7 +151,7 @@ TEST(RuleParserTest, ThrowsOnMissingRHS) {
 }
 
 TEST(RuleParserTest, ThrowsOnMalformedPunctuation) {
-    std::string file = createTempFile("test_bad_punc.txt", "[ ; , \\( \n");
+    const std::string file = createTempFile("test_bad_punc.txt", "[ ; , \\( \n");
     RuleParser parser(file);
 
     EXPECT_THROW((void)parser.parse(), std::runtime_error);
@@ -136,7 +160,7 @@ TEST(RuleParserTest, ThrowsOnMalformedPunctuation) {
 }
 
 TEST(RuleParserTest, ThrowsOnMissingClosingBracket) {
-    std::string file = createTempFile("test_missing_bracket.txt", "{ boolean int float \n");
+    const std::string file = createTempFile("test_missing_bracket.txt", "{ boolean int float \n");
     RuleParser parser(file);
 
     EXPECT_THROW((void)parser.parse(), std::runtime_error);

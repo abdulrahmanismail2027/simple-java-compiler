@@ -4,8 +4,10 @@
 #include "automata/NFA.h"
 #include "regex/RegexNode.h"
 
+#include <limits>
+#include <string>
+
 class ThompsonConstructor {
-private:
     struct NFAFragment {
         int start;
         int end;
@@ -23,7 +25,6 @@ private:
 
     // Individual Thompson construction rules
     NFAFragment buildSymbol(char symbol);
-    NFAFragment buildEpsilon();
     NFAFragment buildConcatenation(const RegexNode* node);
     NFAFragment buildAlternation(const RegexNode* node);
     NFAFragment buildKleeneStar(const RegexNode* node);
@@ -43,7 +44,7 @@ public:
     [[nodiscard]] static NFA construct(
         const RegexNode& root,
         const std::string& tokenClass = "",
-        int priority = std::numeric_limits<int>::max()
+        const int priority = std::numeric_limits<int>::max()
     ) {
         return construct(&root, tokenClass, priority);
     }
