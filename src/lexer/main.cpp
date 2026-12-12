@@ -104,6 +104,28 @@ void printTransitionTable(const DFA& dfa) {
     }
 }
 
+std::string readInlineSource(const std::string& path) {
+    std::ifstream file(path);
+    if (!file) {
+        throw std::runtime_error("Could not open core source file at " + path);
+    }
+
+    std::string content;
+    std::string line;
+    while (std::getline(file, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.starts_with("#pragma once") ||
+            line.starts_with("#include \"core/")) {
+            continue;
+        }
+        content += line;
+        content += '\n';
+    }
+    return content;
+}
+
 void generateStandaloneLexer(const DFA& dfa, const std::string& path) {
     std::ofstream source(path);
     if (!source) {
@@ -139,28 +161,15 @@ void generateStandaloneLexer(const DFA& dfa, const std::string& path) {
 #include <utility>
 #include <vector>
 
-struct Token {
-    std::string token_class;
-    std::string attribute_value;
-
-    explicit Token(
-        const std::string& token_class = "",
-        const std::string& attribute_value = "")
-        : token_class(token_class), attribute_value(attribute_value) {}
-};
-
-class SymbolTable {
-    std::unordered_set<std::string> table;
-
-public:
-    void insert(const std::string& identifier) {
-        table.insert(identifier);
-    }
-
-    bool lookup(const std::string& identifier) const {
-        return table.find(identifier) != table.end();
-    }
-};
+#if __has_include("core/Token.h") && __has_include("core/SymbolTable.h")
+#include "core/SymbolTable.h"
+#include "core/Token.h"
+#else
+)cpp"
+           << readInlineSource("include/core/Token.h") << '\n'
+           << readInlineSource("include/core/SymbolTable.h") << '\n'
+           << readInlineSource("src/core/SymbolTable.cpp")
+           << R"cpp(#endif
 
 struct AcceptInfo {
     std::string token_class;
