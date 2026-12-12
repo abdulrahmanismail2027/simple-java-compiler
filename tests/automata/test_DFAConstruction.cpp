@@ -3,24 +3,7 @@
 #include "automata/DFA.h"
 #include "automata/NFA.h"
 
-#include <string>
 #include <unordered_set>
-
-namespace {
-
-bool accepts(const DFA &dfa, const std::string &input) {
-    int state = dfa.getStartState();
-    for (const char symbol : input) {
-        state = dfa.getTable().getNextState(state, symbol);
-        if (state == -1) {
-            return false;
-        }
-    }
-
-    return dfa.getAcceptStates().contains(state);
-}
-
-}
 
 TEST(DFAConstruction, ConvertsEpsilonTransitionsAndPreservesAcceptPriority) {
     NFA nfa(0);
@@ -76,8 +59,8 @@ TEST(DFAConstruction, HandlesNFAWithoutTransitionsOrAcceptingStates) {
     EXPECT_TRUE(dfa.getAcceptStates().empty());
     EXPECT_TRUE(dfa.getTable().getAlphabet().empty());
     EXPECT_EQ(dfa.getTable().getNextState(0, 'a'), -1);
-    EXPECT_FALSE(accepts(dfa, ""));
-    EXPECT_FALSE(accepts(dfa, "a"));
+    EXPECT_FALSE(dfa.accepts(""));
+    EXPECT_FALSE(dfa.accepts("a"));
 }
 
 TEST(DFAConstruction, PreservesAnAcceptingStartStateAndEmptyStringAcceptance) {
@@ -91,8 +74,8 @@ TEST(DFAConstruction, PreservesAnAcceptingStartStateAndEmptyStringAcceptance) {
     EXPECT_EQ(
         dfa.getAcceptStates().at(dfa.getStartState()).token_class,
         "empty");
-    EXPECT_TRUE(accepts(dfa, ""));
-    EXPECT_FALSE(accepts(dfa, "x"));
+    EXPECT_TRUE(dfa.accepts(""));
+    EXPECT_FALSE(dfa.accepts("x"));
 }
 
 TEST(DFAConstruction, ComputesTransitiveEpsilonClosureWithCycles) {
@@ -105,9 +88,9 @@ TEST(DFAConstruction, ComputesTransitiveEpsilonClosureWithCycles) {
 
     const DFA dfa = DFA::fromNFA(nfa);
 
-    EXPECT_TRUE(accepts(dfa, "x"));
-    EXPECT_FALSE(accepts(dfa, ""));
-    EXPECT_FALSE(accepts(dfa, "xx"));
+    EXPECT_TRUE(dfa.accepts("x"));
+    EXPECT_FALSE(dfa.accepts(""));
+    EXPECT_FALSE(dfa.accepts("xx"));
 }
 
 TEST(DFAConstruction, AppliesEpsilonClosureAfterEachInputTransition) {
@@ -119,9 +102,9 @@ TEST(DFAConstruction, AppliesEpsilonClosureAfterEachInputTransition) {
 
     const DFA dfa = DFA::fromNFA(nfa);
 
-    EXPECT_TRUE(accepts(dfa, "ab"));
-    EXPECT_FALSE(accepts(dfa, "a"));
-    EXPECT_FALSE(accepts(dfa, "b"));
+    EXPECT_TRUE(dfa.accepts("ab"));
+    EXPECT_FALSE(dfa.accepts("a"));
+    EXPECT_FALSE(dfa.accepts("b"));
 }
 
 TEST(DFAConstruction, ConvertsSimpleLinearNFAAndRejectsOtherStrings) {
@@ -132,11 +115,11 @@ TEST(DFAConstruction, ConvertsSimpleLinearNFAAndRejectsOtherStrings) {
 
     const DFA dfa = DFA::fromNFA(nfa);
 
-    EXPECT_TRUE(accepts(dfa, "ab"));
-    EXPECT_FALSE(accepts(dfa, ""));
-    EXPECT_FALSE(accepts(dfa, "a"));
-    EXPECT_FALSE(accepts(dfa, "ba"));
-    EXPECT_FALSE(accepts(dfa, "abb"));
+    EXPECT_TRUE(dfa.accepts("ab"));
+    EXPECT_FALSE(dfa.accepts(""));
+    EXPECT_FALSE(dfa.accepts("a"));
+    EXPECT_FALSE(dfa.accepts("ba"));
+    EXPECT_FALSE(dfa.accepts("abb"));
 }
 
 TEST(DFAConstruction, ReusesDFAStateForEquivalentNFAStateSubsets) {
@@ -155,10 +138,10 @@ TEST(DFAConstruction, ReusesDFAStateForEquivalentNFAStateSubsets) {
     const int after_ac = dfa.getTable().getNextState(after_a, 'c');
     const int after_bc = dfa.getTable().getNextState(after_b, 'c');
     EXPECT_EQ(after_ac, after_bc);
-    EXPECT_TRUE(accepts(dfa, "ac"));
-    EXPECT_TRUE(accepts(dfa, "bc"));
-    EXPECT_FALSE(accepts(dfa, "a"));
-    EXPECT_FALSE(accepts(dfa, "b"));
+    EXPECT_TRUE(dfa.accepts("ac"));
+    EXPECT_TRUE(dfa.accepts("bc"));
+    EXPECT_FALSE(dfa.accepts("a"));
+    EXPECT_FALSE(dfa.accepts("b"));
 }
 
 TEST(DFAConstruction, BreaksEqualPriorityTiesByNFAAcceptStateId) {
@@ -185,7 +168,7 @@ TEST(DFAConstruction, KeepsUnreachableAcceptStatesOutOfDFA) {
 
     const DFA dfa = DFA::fromNFA(nfa);
 
-    EXPECT_FALSE(accepts(dfa, "b"));
+    EXPECT_FALSE(dfa.accepts("b"));
     EXPECT_TRUE(dfa.getAcceptStates().empty());
 }
 
@@ -200,6 +183,6 @@ TEST(DFAConstruction, ReturnsMissingTransitionForEmptySubset) {
 
     EXPECT_EQ(dfa.getTable().getNextState(dfa.getStartState(), 'b'), -1);
     EXPECT_EQ(dfa.getTable().getNextState(after_a, 'a'), -1);
-    EXPECT_FALSE(accepts(dfa, "b"));
-    EXPECT_TRUE(accepts(dfa, "ab"));
+    EXPECT_FALSE(dfa.accepts("b"));
+    EXPECT_TRUE(dfa.accepts("ab"));
 }

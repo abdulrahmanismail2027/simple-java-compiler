@@ -12,7 +12,6 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
-#include <vector>
 
 namespace {
 
@@ -28,70 +27,6 @@ NFA buildNFA(const std::string& regex) {
     const auto ast = parser.parse();
 
     return ThompsonConstructor::construct(ast.get());
-}
-
-// Compute the epsilon closure of a set of states.
-//
-// The epsilon closure contains every state reachable from
-// the given states using zero or more epsilon transitions.
-StateSet epsilonClosure(const NFA& nfa, StateSet states) {
-    std::vector<int> pending(states.begin(), states.end());
-
-    while (!pending.empty()) {
-        const int current = pending.back();
-        pending.pop_back();
-
-        const StateSet destinations =
-            nfa.getTable().getTransitions(current, EPSILON);
-
-        for (const int destination : destinations) {
-            if (states.insert(destination).second) {
-                pending.push_back(destination);
-            }
-        }
-    }
-
-    return states;
-}
-
-// Simulate an NFA on an input string.
-//
-// At each input character:
-// 1. Follow all transitions matching that character.
-// 2. Compute epsilon closure of the resulting states.
-//
-// The string is accepted if any final state is accepting.
-bool accepts(const NFA& nfa, const std::string& input) {
-    StateSet currentStates =
-        epsilonClosure(nfa, StateSet{nfa.getStartState()});
-
-    for (const char symbol : input) {
-        StateSet nextStates;
-
-        for (const int state : currentStates) {
-            const StateSet destinations =
-                nfa.getTable().getTransitions(state, symbol);
-
-            nextStates.insert(
-                destinations.begin(),
-                destinations.end()
-            );
-        }
-
-        currentStates = epsilonClosure(nfa, nextStates);
-
-        if (currentStates.empty()) {
-            return false;
-        }
-    }
-
-    for (const int state : currentStates) {
-        if (nfa.getAcceptStates().contains(state)) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 // Verify that a transition exists.
@@ -150,10 +85,10 @@ TEST(ThompsonConstructorTest, ConstructsSingleSymbol) {
         nfa.getTable().getTransitions(0, EPSILON).empty()
     );
 
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "aa"));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("aa"));
 }
 
 // ============================================================
@@ -168,9 +103,9 @@ TEST(ThompsonConstructorTest, ConstructsEpsilon) {
 
     expectDestinations(nfa, 0, EPSILON, StateSet{1});
 
-    EXPECT_TRUE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "b"));
+    EXPECT_TRUE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("b"));
 }
 
 // ============================================================
@@ -192,12 +127,12 @@ TEST(ThompsonConstructorTest, ConstructsConcatenation) {
     // Fragment for b.
     expectDestinations(nfa, 2, 'b', StateSet{3});
 
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ba"));
-    EXPECT_FALSE(accepts(nfa, "abb"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ba"));
+    EXPECT_FALSE(nfa.accepts("abb"));
 }
 
 // ============================================================
@@ -224,13 +159,13 @@ TEST(ThompsonConstructorTest, ConstructsAlternation) {
     expectDestinations(nfa, 3, EPSILON, StateSet{1});
     expectDestinations(nfa, 5, EPSILON, StateSet{1});
 
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "b"));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("b"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "ab"));
-    EXPECT_FALSE(accepts(nfa, "ba"));
-    EXPECT_FALSE(accepts(nfa, "c"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("ab"));
+    EXPECT_FALSE(nfa.accepts("ba"));
+    EXPECT_FALSE(nfa.accepts("c"));
 }
 
 // ============================================================
@@ -253,15 +188,15 @@ TEST(ThompsonConstructorTest, ConstructsKleeneStar) {
     expectDestinations(nfa, 3, EPSILON, StateSet{1, 2});
 
     // Zero or more occurrences.
-    EXPECT_TRUE(accepts(nfa, ""));
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "aa"));
-    EXPECT_TRUE(accepts(nfa, "aaa"));
-    EXPECT_TRUE(accepts(nfa, "aaaaaa"));
+    EXPECT_TRUE(nfa.accepts(""));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("aa"));
+    EXPECT_TRUE(nfa.accepts("aaa"));
+    EXPECT_TRUE(nfa.accepts("aaaaaa"));
 
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ab"));
-    EXPECT_FALSE(accepts(nfa, "ba"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ab"));
+    EXPECT_FALSE(nfa.accepts("ba"));
 }
 
 // ============================================================
@@ -279,13 +214,13 @@ TEST(ThompsonConstructorTest, ConstructsPositiveClosure) {
     expectDestinations(nfa, 3, EPSILON, StateSet{1, 2});
 
     // At least one occurrence is required.
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "aa"));
-    EXPECT_TRUE(accepts(nfa, "aaa"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("aa"));
+    EXPECT_TRUE(nfa.accepts("aaa"));
 
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ab"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ab"));
 }
 
 // ============================================================
@@ -295,31 +230,31 @@ TEST(ThompsonConstructorTest, ConstructsPositiveClosure) {
 TEST(ThompsonConstructorTest, ConstructsAlternationInsideStar) {
     const NFA nfa = buildNFA("(a|b)*");
 
-    EXPECT_TRUE(accepts(nfa, ""));
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "b"));
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "ba"));
-    EXPECT_TRUE(accepts(nfa, "abba"));
-    EXPECT_TRUE(accepts(nfa, "bbbaab"));
+    EXPECT_TRUE(nfa.accepts(""));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("b"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("ba"));
+    EXPECT_TRUE(nfa.accepts("abba"));
+    EXPECT_TRUE(nfa.accepts("bbbaab"));
 
-    EXPECT_FALSE(accepts(nfa, "c"));
-    EXPECT_FALSE(accepts(nfa, "abc"));
-    EXPECT_FALSE(accepts(nfa, "bacd"));
+    EXPECT_FALSE(nfa.accepts("c"));
+    EXPECT_FALSE(nfa.accepts("abc"));
+    EXPECT_FALSE(nfa.accepts("bacd"));
 }
 
 TEST(ThompsonConstructorTest, ConstructsAlternationInsidePlus) {
     const NFA nfa = buildNFA("(a|b)+");
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "b"));
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "ba"));
-    EXPECT_TRUE(accepts(nfa, "abba"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("b"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("ba"));
+    EXPECT_TRUE(nfa.accepts("abba"));
 
-    EXPECT_FALSE(accepts(nfa, "c"));
-    EXPECT_FALSE(accepts(nfa, "abc"));
+    EXPECT_FALSE(nfa.accepts("c"));
+    EXPECT_FALSE(nfa.accepts("abc"));
 }
 
 // ============================================================
@@ -329,28 +264,28 @@ TEST(ThompsonConstructorTest, ConstructsAlternationInsidePlus) {
 TEST(ThompsonConstructorTest, RespectsConcatenationAndAlternation) {
     const NFA nfa = buildNFA("ab|c");
 
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "c"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("c"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ac"));
-    EXPECT_FALSE(accepts(nfa, "abc"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ac"));
+    EXPECT_FALSE(nfa.accepts("abc"));
 }
 
 TEST(ThompsonConstructorTest, RespectsRepetitionPrecedence) {
     const NFA nfa = buildNFA("ab*");
 
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "abb"));
-    EXPECT_TRUE(accepts(nfa, "abbb"));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("abb"));
+    EXPECT_TRUE(nfa.accepts("abbb"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ba"));
-    EXPECT_FALSE(accepts(nfa, "aba"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ba"));
+    EXPECT_FALSE(nfa.accepts("aba"));
 }
 
 // ============================================================
@@ -360,30 +295,30 @@ TEST(ThompsonConstructorTest, RespectsRepetitionPrecedence) {
 TEST(ThompsonConstructorTest, ConstructsConcatenationWithGroup) {
     const NFA nfa = buildNFA("a(b|c)");
 
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "ac"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("ac"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "c"));
-    EXPECT_FALSE(accepts(nfa, "abc"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("c"));
+    EXPECT_FALSE(nfa.accepts("abc"));
 }
 
 TEST(ThompsonConstructorTest, ConstructsConcatenationWithRepeatedGroup) {
     const NFA nfa = buildNFA("a(b|c)*");
 
-    EXPECT_TRUE(accepts(nfa, "a"));
-    EXPECT_TRUE(accepts(nfa, "ab"));
-    EXPECT_TRUE(accepts(nfa, "ac"));
-    EXPECT_TRUE(accepts(nfa, "abb"));
-    EXPECT_TRUE(accepts(nfa, "abc"));
-    EXPECT_TRUE(accepts(nfa, "acbc"));
+    EXPECT_TRUE(nfa.accepts("a"));
+    EXPECT_TRUE(nfa.accepts("ab"));
+    EXPECT_TRUE(nfa.accepts("ac"));
+    EXPECT_TRUE(nfa.accepts("abb"));
+    EXPECT_TRUE(nfa.accepts("abc"));
+    EXPECT_TRUE(nfa.accepts("acbc"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "ba"));
-    EXPECT_FALSE(accepts(nfa, "ad"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("ba"));
+    EXPECT_FALSE(nfa.accepts("ad"));
 }
 
 // ============================================================
@@ -395,12 +330,12 @@ TEST(ThompsonConstructorTest, HandlesEpsilonInsideConcatenation) {
 
     // a followed by epsilon followed by b is equivalent
     // to the language containing only "ab".
-    EXPECT_TRUE(accepts(nfa, "ab"));
+    EXPECT_TRUE(nfa.accepts("ab"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "b"));
-    EXPECT_FALSE(accepts(nfa, "aab"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("b"));
+    EXPECT_FALSE(nfa.accepts("aab"));
 }
 
 // ============================================================
@@ -411,20 +346,20 @@ TEST(ThompsonConstructorTest, HandlesComplexExpression) {
     const NFA nfa = buildNFA("(a|b)*(c|d)+");
 
     // Any sequence of a/b, followed by at least one c/d.
-    EXPECT_TRUE(accepts(nfa, "c"));
-    EXPECT_TRUE(accepts(nfa, "d"));
-    EXPECT_TRUE(accepts(nfa, "ac"));
-    EXPECT_TRUE(accepts(nfa, "bd"));
-    EXPECT_TRUE(accepts(nfa, "abc"));
-    EXPECT_TRUE(accepts(nfa, "abbdc"));
-    EXPECT_TRUE(accepts(nfa, "bbccdd"));
+    EXPECT_TRUE(nfa.accepts("c"));
+    EXPECT_TRUE(nfa.accepts("d"));
+    EXPECT_TRUE(nfa.accepts("ac"));
+    EXPECT_TRUE(nfa.accepts("bd"));
+    EXPECT_TRUE(nfa.accepts("abc"));
+    EXPECT_TRUE(nfa.accepts("abbdc"));
+    EXPECT_TRUE(nfa.accepts("bbccdd"));
 
-    EXPECT_FALSE(accepts(nfa, ""));
-    EXPECT_FALSE(accepts(nfa, "a"));
-    EXPECT_FALSE(accepts(nfa, "ab"));
-    EXPECT_FALSE(accepts(nfa, "ca"));
-    EXPECT_FALSE(accepts(nfa, "cba"));
-    EXPECT_FALSE(accepts(nfa, "abcx"));
+    EXPECT_FALSE(nfa.accepts(""));
+    EXPECT_FALSE(nfa.accepts("a"));
+    EXPECT_FALSE(nfa.accepts("ab"));
+    EXPECT_FALSE(nfa.accepts("ca"));
+    EXPECT_FALSE(nfa.accepts("cba"));
+    EXPECT_FALSE(nfa.accepts("abcx"));
 }
 
 // ============================================================
@@ -441,11 +376,11 @@ TEST(ThompsonConstructorTest, EachConstructionStartsFromStateZero) {
     expectDestinations(first, 0, 'a', StateSet{1});
     expectDestinations(second, 0, 'b', StateSet{1});
 
-    EXPECT_TRUE(accepts(first, "a"));
-    EXPECT_FALSE(accepts(first, "b"));
+    EXPECT_TRUE(first.accepts("a"));
+    EXPECT_FALSE(first.accepts("b"));
 
-    EXPECT_TRUE(accepts(second, "b"));
-    EXPECT_FALSE(accepts(second, "a"));
+    EXPECT_TRUE(second.accepts("b"));
+    EXPECT_FALSE(second.accepts("a"));
 }
 
 // ============================================================

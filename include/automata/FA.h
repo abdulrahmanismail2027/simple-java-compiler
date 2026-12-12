@@ -1,5 +1,6 @@
 #pragma once
 #include "automata/AcceptState.h"
+#include <string_view>
 #include <unordered_map>
 
 class FA {
@@ -17,6 +18,8 @@ public:
     void addAcceptState(const AcceptState &state);
 
     virtual void addTransition(int from_state, char input, int to_state) = 0;
+
+    [[nodiscard]] virtual bool accepts(std::string_view input) const = 0;
 
     [[nodiscard]] int getStartState() const;
 

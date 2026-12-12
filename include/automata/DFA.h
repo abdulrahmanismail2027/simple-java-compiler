@@ -15,5 +15,7 @@ public:
 
     void addTransition(int from_state, char input, int to_state) override;
 
+    [[nodiscard]] bool accepts(std::string_view input) const override;
+
     [[nodiscard]] const DFATransitionTable &getTable() const;
 };

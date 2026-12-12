@@ -9,18 +9,6 @@
 
 namespace {
 
-bool accepts(const DFA &dfa, const std::string &input) {
-    int state = dfa.getStartState();
-    for (const char symbol : input) {
-        state = dfa.getTable().getNextState(state, symbol);
-        if (state == -1) {
-            return false;
-        }
-    }
-
-    return dfa.getAcceptStates().contains(state);
-}
-
 std::size_t reachableStateCount(const DFA &dfa) {
     std::unordered_set<int> visited{dfa.getStartState()};
     std::vector<int> pending{dfa.getStartState()};
@@ -47,7 +35,7 @@ void expectEquivalentUpTo(
     const std::size_t max_length) {
     std::function<void(const std::string &, std::size_t)> check =
         [&](const std::string &word, const std::size_t remaining) {
-            EXPECT_EQ(accepts(left, word), accepts(right, word))
+            EXPECT_EQ(left.accepts(word), right.accepts(word))
                 << "Acceptance differs for input: " << word;
             if (remaining == 0) {
                 return;
@@ -183,8 +171,8 @@ TEST(DFAMinimization, CollapsesAnEmptyLanguageToOneRejectingState) {
     EXPECT_EQ(reachableStateCount(minimized), 1u);
     EXPECT_TRUE(minimized.getAcceptStates().empty());
     EXPECT_EQ(minimized.getTable().getNextState(0, 'a'), -1);
-    EXPECT_FALSE(accepts(minimized, ""));
-    EXPECT_FALSE(accepts(minimized, "aaaa"));
+    EXPECT_FALSE(minimized.accepts(""));
+    EXPECT_FALSE(minimized.accepts("aaaa"));
 }
 
 TEST(DFAMinimization, PreservesAcceptingStartStateWithNoAlphabet) {
@@ -197,8 +185,8 @@ TEST(DFAMinimization, PreservesAcceptingStartStateWithNoAlphabet) {
     EXPECT_TRUE(minimized.getTable().getAlphabet().empty());
     ASSERT_TRUE(minimized.getAcceptStates().contains(0));
     EXPECT_EQ(minimized.getAcceptStates().at(0).token_class, "empty");
-    EXPECT_TRUE(accepts(minimized, ""));
-    EXPECT_FALSE(accepts(minimized, "x"));
+    EXPECT_TRUE(minimized.accepts(""));
+    EXPECT_FALSE(minimized.accepts("x"));
 }
 
 TEST(DFAMinimization, UsesMultipleRefinementRoundsToDistinguishStates) {
@@ -213,10 +201,10 @@ TEST(DFAMinimization, UsesMultipleRefinementRoundsToDistinguishStates) {
     const DFA minimized = dfa.minimize();
 
     EXPECT_EQ(reachableStateCount(minimized), 4u);
-    EXPECT_TRUE(accepts(minimized, "aaa"));
-    EXPECT_FALSE(accepts(minimized, ""));
-    EXPECT_FALSE(accepts(minimized, "aa"));
-    EXPECT_FALSE(accepts(minimized, "aaaa"));
+    EXPECT_TRUE(minimized.accepts("aaa"));
+    EXPECT_FALSE(minimized.accepts(""));
+    EXPECT_FALSE(minimized.accepts("aa"));
+    EXPECT_FALSE(minimized.accepts("aaaa"));
     expectEquivalentUpTo(dfa, minimized, {'a'}, 6);
 }
 

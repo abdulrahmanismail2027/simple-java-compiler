@@ -8,31 +8,8 @@
 #include <utility>
 #include <vector>
 
-namespace {
-
-using StateSet = std::set<int>;
-
-StateSet epsilonClosure(const NFA &nfa, StateSet states) {
-    std::vector<int> pending(states.begin(), states.end());
-
-    while (!pending.empty()) {
-        const int state = pending.back();
-        pending.pop_back();
-
-        for (const int destination :
-             nfa.getTable().getTransitions(state, EPSILON)) {
-            if (states.insert(destination).second) {
-                pending.push_back(destination);
-            }
-        }
-    }
-
-    return states;
-}
-
-}
-
 DFA DFA::fromNFA(const NFA &nfa) {
+    using StateSet = std::set<int>;
     std::vector<StateSet> dfa_states;
     std::map<StateSet, int> state_ids;
 
@@ -54,7 +31,7 @@ DFA DFA::fromNFA(const NFA &nfa) {
     };
 
     const int start_state = addState(
-        epsilonClosure(nfa, StateSet{nfa.getStartState()}));
+        nfa.epsilonClosure({nfa.getStartState()}));
     DFA dfa(start_state);
 
     const auto &nfa_transitions = nfa.getTable().getTable();
@@ -110,7 +87,7 @@ DFA DFA::fromNFA(const NFA &nfa) {
             }
 
             const int next_id = addState(
-                epsilonClosure(nfa, std::move(destinations)));
+                nfa.epsilonClosure(std::move(destinations)));
             dfa.addTransition(dfa_state_id, symbol, next_id);
         }
     }
@@ -120,6 +97,18 @@ DFA DFA::fromNFA(const NFA &nfa) {
 
 void DFA::addTransition(const int from_state, const char input, const int to_state) {
     transition_table.addTransition(from_state, input, to_state);
+}
+
+bool DFA::accepts(const std::string_view input) const {
+    int state = start_state;
+    for (const char symbol : input) {
+        state = transition_table.getNextState(state, symbol);
+        if (state == -1) {
+            return false;
+        }
+    }
+
+    return accept_states.contains(state);
 }
 
 const DFATransitionTable &DFA::getTable() const {
