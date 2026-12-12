@@ -351,7 +351,7 @@ int main(const int argc, char* argv[]) {
     const std::string rules_path =
         argc > 1 ? argv[1] : "examples/lexical_rules.txt";
     const std::string generated_path =
-        argc > 2 ? argv[2] : "generated_lexer.cpp";
+        argc > 2 ? argv[2] : "output/generated_lexer.cpp";
 
     try {
         const ParsedRules rules = RuleParser(rules_path).parse();
