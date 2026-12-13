@@ -10,9 +10,17 @@ add_library(core
         src/core/SymbolTable.cpp
 )
 
+add_library(grammar
+        src/grammar/Grammar.cpp
+        src/grammar/ParseTable.cpp
+        src/grammar/Production.cpp
+)
+
 add_library(io
         src/io/RuleParser.cpp
+        src/io/CFGParser.cpp
 )
+target_link_libraries(io PUBLIC grammar)
 
 add_library(regex
         src/regex/RegexParser.cpp
@@ -33,6 +41,9 @@ add_library(automata
 add_executable(lexer_main src/lexer/main.cpp)
 target_link_libraries(lexer_main PRIVATE core io automata regex)
 
+add_executable(parser_main src/parser/main.cpp)
+target_link_libraries(parser_main PRIVATE core grammar io)
+
 include(FetchContent)
 FetchContent_Declare(
         googletest
@@ -46,12 +57,15 @@ enable_testing()
 add_executable(unit_tests
         tests/automata/test_DFAConstruction.cpp
         tests/automata/test_DFAMinimization.cpp
+        tests/grammar/test_Grammar.cpp
+        tests/grammar/test_ParseTable.cpp
+        tests/io/test_CFGParser.cpp
         tests/io/test_RuleParser.cpp
         tests/regex/test_RegexParser.cpp
         tests/automata/test_ThompsonConstruction.cpp
 )
 
-target_link_libraries(unit_tests PRIVATE core io automata regex gtest_main)
+target_link_libraries(unit_tests PRIVATE core grammar io automata regex gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
