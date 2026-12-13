@@ -38,11 +38,21 @@ add_library(automata
         src/automata/LexerNFAFactory.cpp
 )
 
+add_library(lexer
+        src/lexer/Lexer.cpp
+)
+target_link_libraries(lexer PUBLIC core automata io regex)
+
+add_library(parser
+        src/parser/PredictiveParser.cpp
+)
+target_link_libraries(parser PUBLIC core grammar lexer)
+
 add_executable(lexer_main src/lexer/main.cpp)
 target_link_libraries(lexer_main PRIVATE core io automata regex)
 
 add_executable(parser_main src/parser/main.cpp)
-target_link_libraries(parser_main PRIVATE core grammar io)
+target_link_libraries(parser_main PRIVATE core grammar io automata regex lexer parser)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -61,11 +71,12 @@ add_executable(unit_tests
         tests/grammar/test_ParseTable.cpp
         tests/io/test_CFGParser.cpp
         tests/io/test_RuleParser.cpp
+        tests/parser/test_PredictiveParser.cpp
         tests/regex/test_RegexParser.cpp
         tests/automata/test_ThompsonConstruction.cpp
 )
 
-target_link_libraries(unit_tests PRIVATE core grammar io automata regex gtest_main)
+target_link_libraries(unit_tests PRIVATE core grammar io automata regex lexer parser gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
