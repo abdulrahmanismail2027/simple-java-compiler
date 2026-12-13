@@ -1,5 +1,8 @@
+#include "grammar/FirstFollow.h"
 #include "grammar/Grammar.h"
 #include "grammar/GrammarTransformer.h"
+#include "grammar/ParseTable.h"
+#include "grammar/ParseTableBuilder.h"
 #include "io/CFGParser.h"
 
 #include <exception>
@@ -86,16 +89,31 @@ int main(const int argc, char* argv[]) {
             grammar = transformGrammar(grammar);
         }
 
-        // Hook point: First/Follow computation, ParseTable construction, and the
-        // LL(1) predictive parser driver plug in here using `grammar`.
-
         if (print_grammar) {
-            std::cout << formatGrammar(grammar);
+            std::cout << formatGrammar(grammar) << '\n';
         }
 
         if (write_grammar_path.has_value()) {
             writeTextFile(*write_grammar_path, formatGrammar(grammar));
         }
+
+        const FirstFollow sets(grammar);
+        std::cout << sets.toString() << '\n';
+
+        const ParseTable table = buildParseTable(grammar, sets);
+        if (table.hasConflicts()) {
+            std::cerr << "Error: the grammar is not LL(1).\n";
+            for (const TableConflict& conflict : table.getConflicts()) {
+                std::cerr << "  " << conflict.toString() << '\n';
+            }
+            if (!apply_transform) {
+                std::cerr << "Try --transform to eliminate left recursion and left factor it.\n";
+            }
+            return 1;
+        }
+        std::cout << table.toString();
+
+        // Hook point: the LL(1) predictive parser driver plugs in here using `table`.
     } catch (const std::exception& error) {
         std::cerr << "Error: " << error.what() << '\n';
         return 1;
