@@ -37,7 +37,7 @@ PredictiveParser::PredictiveParser(
 )
     : parse_table_(parse_table), token_aliases_(std::move(token_aliases)) {}
 
-Symbol PredictiveParser::mapTokenToSymbol(const std::optional<LexedToken>& token) const {
+std::optional<Symbol> PredictiveParser::mapTokenToSymbol(const std::optional<LexedToken>& token) const {
     if (!token.has_value()) {
         return Symbol::endOfInput();
     }
@@ -48,7 +48,7 @@ Symbol PredictiveParser::mapTokenToSymbol(const std::optional<LexedToken>& token
     }
 
     if (name.empty() || name == "$") {
-        return Symbol::endOfInput();
+        return std::nullopt;
     }
     return Symbol::terminal(std::move(name));
 }
@@ -83,7 +83,8 @@ std::string PredictiveParser::formatLocation(const std::size_t line, const std::
 
 ParseResult PredictiveParser::drive(
     const TokenSupplier& next_token,
-    std::ostream* error_stream
+    std::ostream* error_stream,
+    std::ostream* derivation_stream
 ) const {
     if (!parse_table_.hasStartSymbol()) {
         throw std::logic_error("Cannot drive parser: ParseTable has no start symbol");
@@ -119,7 +120,26 @@ ParseResult PredictiveParser::drive(
     std::vector<Symbol> sentential_form{start_symbol};
     std::size_t cursor = 0;
 
-    result.derivation.push_back(formatSententialForm(sentential_form));
+    auto emit_derivation = [&]() {
+        ++result.derivation_steps;
+        if (derivation_stream != nullptr) {
+            if (sentential_form.empty()) {
+                *derivation_stream << "\\L\n";
+            } else {
+                for (std::size_t i = 0; i < sentential_form.size(); ++i) {
+                    if (i > 0) {
+                        *derivation_stream << ' ';
+                    }
+                    *derivation_stream << sentential_form[i].name;
+                }
+                *derivation_stream << '\n';
+            }
+        } else {
+            result.derivation.push_back(formatSententialForm(sentential_form));
+        }
+    };
+
+    emit_derivation();
 
     auto record_error = [&](ParseError err) {
         if (error_stream != nullptr) {
@@ -129,19 +149,30 @@ ParseResult PredictiveParser::drive(
         result.errors.push_back(std::move(err));
     };
 
+    std::size_t last_line = 0;
+    std::size_t last_column = 0;
+
     std::optional<LexedToken> current_token = next_token();
-    Symbol lookahead = mapTokenToSymbol(current_token);
+    std::optional<Symbol> lookahead_opt = mapTokenToSymbol(current_token);
+    if (current_token.has_value() && current_token->line > 0) {
+        last_line = current_token->line;
+        last_column = current_token->column + current_token->token.attribute_value.size();
+    }
 
     auto advance_input = [&]() {
         current_token = next_token();
-        lookahead = mapTokenToSymbol(current_token);
+        lookahead_opt = mapTokenToSymbol(current_token);
+        if (current_token.has_value() && current_token->line > 0) {
+            last_line = current_token->line;
+            last_column = current_token->column + current_token->token.attribute_value.size();
+        }
     };
 
     auto current_line = [&]() -> std::size_t {
-        return current_token.has_value() ? current_token->line : 0;
+        return current_token.has_value() ? current_token->line : last_line;
     };
     auto current_column = [&]() -> std::size_t {
-        return current_token.has_value() ? current_token->column : 0;
+        return current_token.has_value() ? current_token->column : last_column;
     };
     auto current_lexeme = [&]() -> std::string {
         return current_token.has_value() ? current_token->token.attribute_value : "$";
@@ -149,6 +180,29 @@ ParseResult PredictiveParser::drive(
 
     while (!parse_stack.empty()) {
         const Symbol top = parse_stack.top();
+
+        // Guard: an actual lexer token with reserved '$' or empty class is illegal, not EOF.
+        if (!lookahead_opt.has_value()) {
+            const std::size_t line = current_line();
+            const std::size_t col = current_column();
+            const std::string lexeme = current_lexeme();
+            const std::string raw_class =
+                current_token.has_value() ? current_token->token.token_class : "";
+            record_error(ParseError{
+                .message = "Syntax error" + formatLocation(line, col) +
+                           ": illegal token '" + raw_class + "' (lexeme '" + lexeme +
+                           "') - discarded",
+                .line = line,
+                .column = col,
+                .expected = top.name,
+                .found_token = raw_class,
+                .found_lexeme = lexeme,
+            });
+            advance_input();
+            continue;
+        }
+
+        const Symbol& lookahead = *lookahead_opt;
 
         // Case 1: End-of-input marker '$' on top of stack.
         if (top.isEndOfInput()) {
@@ -225,7 +279,7 @@ ParseResult PredictiveParser::drive(
             }
 
             result.trace.push_back("Expand " + prod.toString());
-            result.derivation.push_back(formatSententialForm(sentential_form));
+            emit_derivation();
             continue;
         }
 
@@ -246,7 +300,7 @@ ParseResult PredictiveParser::drive(
             parse_stack.pop();
             sentential_form.erase(
                 sentential_form.begin() + static_cast<std::ptrdiff_t>(cursor));
-            result.derivation.push_back(formatSententialForm(sentential_form));
+            emit_derivation();
             continue;
         }
 
@@ -269,7 +323,7 @@ ParseResult PredictiveParser::drive(
             parse_stack.pop();
             sentential_form.erase(
                 sentential_form.begin() + static_cast<std::ptrdiff_t>(cursor));
-            result.derivation.push_back(formatSententialForm(sentential_form));
+            emit_derivation();
         } else {
             record_error(ParseError{
                 .message = "Syntax error" + formatLocation(line, col) +
@@ -289,13 +343,18 @@ ParseResult PredictiveParser::drive(
     return result;
 }
 
-ParseResult PredictiveParser::drive(Lexer& lexer, std::ostream* error_stream) const {
-    return drive([&lexer]() { return lexer.nextLexedToken(); }, error_stream);
+ParseResult PredictiveParser::drive(
+    Lexer& lexer,
+    std::ostream* error_stream,
+    std::ostream* derivation_stream
+) const {
+    return drive([&lexer]() { return lexer.nextLexedToken(); }, error_stream, derivation_stream);
 }
 
 ParseResult PredictiveParser::drive(
     const std::vector<Token>& tokens,
-    std::ostream* error_stream
+    std::ostream* error_stream,
+    std::ostream* derivation_stream
 ) const {
     std::size_t index = 0;
     return drive(
@@ -306,5 +365,6 @@ ParseResult PredictiveParser::drive(
             const Token& tok = tokens[index++];
             return LexedToken{.token = tok, .line = 0, .column = index};
         },
-        error_stream);
+        error_stream,
+        derivation_stream);
 }

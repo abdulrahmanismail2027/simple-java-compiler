@@ -85,6 +85,7 @@ std::optional<LexedToken> Lexer::nextLexedToken() {
         }
 
         if (last_accepting_length == 0) {
+            ++error_count_;
             if (error_stream_ != nullptr) {
                 *error_stream_ << "Lexical error at line " << token_line
                                << ", column " << token_column
@@ -128,4 +129,12 @@ std::optional<Token> Lexer::nextToken() {
 
 const SymbolTable& Lexer::getSymbolTable() const {
     return symbol_table_;
+}
+
+std::size_t Lexer::getErrorCount() const {
+    return error_count_;
+}
+
+bool Lexer::hasErrors() const {
+    return error_count_ > 0;
 }

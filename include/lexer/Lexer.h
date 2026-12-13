@@ -26,6 +26,7 @@ class Lexer {
     std::size_t position_ = 0;
     std::size_t line_ = 1;
     std::size_t column_ = 1;
+    std::size_t error_count_ = 0;
     bool end_of_input_ = false;
 
     bool ensureAvailable(std::size_t offset);
@@ -40,4 +41,6 @@ public:
     [[nodiscard]] std::optional<Token> nextToken();
 
     [[nodiscard]] const SymbolTable& getSymbolTable() const;
+    [[nodiscard]] std::size_t getErrorCount() const;
+    [[nodiscard]] bool hasErrors() const;
 };

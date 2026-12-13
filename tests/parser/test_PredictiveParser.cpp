@@ -502,3 +502,89 @@ TEST(PredictiveParserTest, EndToEndPipelineFromCFGFileAndLexicalRules) {
         valid_result.derivation.back(),
         "int id ; id assign num ; while ( id relop num ) { id assign id addop num ; }");
 }
+
+TEST(PredictiveParserTest, TracksLexicalErrorsInLexer) {
+    const std::string rules_path = findExampleFile("examples/lexical_rules.txt");
+    ASSERT_TRUE(std::filesystem::exists(rules_path)) << "Missing rules file: " << rules_path;
+
+    const DFA dfa = Lexer::buildDFAFromRulesFile(rules_path);
+    const ParseTable table = buildJavaSubsetParseTable();
+    const PredictiveParser parser(table);
+
+    std::istringstream source("int x@;\n");
+    std::ostringstream lex_errors;
+    Lexer lexer(dfa, source, &lex_errors);
+    const ParseResult result = parser.drive(lexer);
+
+    EXPECT_TRUE(result.accepted);
+    EXPECT_TRUE(lexer.hasErrors());
+    EXPECT_EQ(lexer.getErrorCount(), 1u);
+    EXPECT_NE(lex_errors.str().find("unrecognized character '@'"), std::string::npos);
+}
+
+TEST(PredictiveParserTest, ReportsLastTokenLocationForErrorsAtEOF) {
+    const std::string rules_path = findExampleFile("examples/lexical_rules.txt");
+    ASSERT_TRUE(std::filesystem::exists(rules_path)) << "Missing rules file: " << rules_path;
+
+    const DFA dfa = Lexer::buildDFAFromRulesFile(rules_path);
+    const ParseTable table = buildJavaSubsetParseTable();
+    const PredictiveParser parser(table);
+
+    // Missing final ';' on line 2.
+    std::istringstream source("int x;\nint y\n");
+    Lexer lexer(dfa, source);
+    const ParseResult result = parser.drive(lexer);
+
+    EXPECT_FALSE(result.accepted);
+    ASSERT_EQ(result.errors.size(), 1u);
+    EXPECT_EQ(result.errors.front().line, 2u);
+    EXPECT_EQ(result.errors.front().column, 6u);
+    EXPECT_NE(result.errors.front().message.find("line 2, col 6"), std::string::npos);
+    EXPECT_NE(result.errors.front().message.find("missing ';'"), std::string::npos);
+}
+
+TEST(PredictiveParserTest, StreamsDerivationDirectlyWithoutBufferingInMemory) {
+    const ParseTable table = buildExpressionParseTable();
+    const PredictiveParser parser(table);
+
+    const std::vector<Token> tokens{
+        Token("id", "a"),
+        Token("+", "+"),
+        Token("id", "b"),
+    };
+
+    std::ostringstream streamed;
+    const ParseResult result = parser.drive(tokens, nullptr, &streamed);
+
+    EXPECT_TRUE(result.accepted);
+    EXPECT_TRUE(result.derivation.empty());
+    EXPECT_GT(result.derivation_steps, 0u);
+
+    std::istringstream lines_in(streamed.str());
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(lines_in, line)) {
+        lines.push_back(line);
+    }
+    ASSERT_EQ(lines.size(), result.derivation_steps);
+    EXPECT_EQ(lines.front(), "E");
+    EXPECT_EQ(lines.back(), "id + id");
+}
+
+TEST(PredictiveParserTest, DoesNotTreatLiteralDollarTokenAsEndOfInput) {
+    const ParseTable table = buildExpressionParseTable();
+    const PredictiveParser parser(table);
+
+    // A literal '$' token followed by trailing garbage must NOT be accepted as EOF.
+    const std::vector<Token> tokens{
+        Token("id", "x"),
+        Token("$", "$"),
+        Token(")", ")"),
+    };
+
+    const ParseResult result = parser.drive(tokens);
+
+    EXPECT_FALSE(result.accepted);
+    EXPECT_GE(result.errors.size(), 2u);
+    EXPECT_NE(result.errors.front().message.find("illegal token '$'"), std::string::npos);
+}

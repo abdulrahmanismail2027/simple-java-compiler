@@ -23,6 +23,7 @@ struct ParseError {
 
 struct ParseResult {
     bool accepted = false;
+    std::size_t derivation_steps = 0;
     std::vector<std::string> derivation;
     std::vector<std::string> trace;
     std::vector<ParseError> errors;
@@ -40,7 +41,7 @@ private:
     const ParseTable& parse_table_;
     TokenAliasMap token_aliases_;
 
-    [[nodiscard]] Symbol mapTokenToSymbol(const std::optional<LexedToken>& token) const;
+    [[nodiscard]] std::optional<Symbol> mapTokenToSymbol(const std::optional<LexedToken>& token) const;
     [[nodiscard]] static std::string formatSententialForm(const std::vector<Symbol>& sentential_form);
     [[nodiscard]] static std::string formatLocation(std::size_t line, std::size_t column);
 
@@ -49,19 +50,23 @@ public:
         const ParseTable& parse_table,
         TokenAliasMap token_aliases = {}
     );
+    PredictiveParser(const ParseTable&&, TokenAliasMap = {}) = delete;
 
     [[nodiscard]] ParseResult drive(
         const TokenSupplier& next_token,
-        std::ostream* error_stream = nullptr
+        std::ostream* error_stream = nullptr,
+        std::ostream* derivation_stream = nullptr
     ) const;
 
     [[nodiscard]] ParseResult drive(
         Lexer& lexer,
-        std::ostream* error_stream = nullptr
+        std::ostream* error_stream = nullptr,
+        std::ostream* derivation_stream = nullptr
     ) const;
 
     [[nodiscard]] ParseResult drive(
         const std::vector<Token>& tokens,
-        std::ostream* error_stream = nullptr
+        std::ostream* error_stream = nullptr,
+        std::ostream* derivation_stream = nullptr
     ) const;
 };

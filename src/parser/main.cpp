@@ -21,8 +21,8 @@ namespace {
 void printUsage(const std::string_view program_name) {
     std::cout << "Usage: " << program_name
               << " [--transform] [--print-grammar] [--write-grammar <path>]\n"
-                 "       [--rules <lexical_rules_file>] [--input <source_file>]\n"
-                 "       [--output <derivation_file>] [--no-parse] [<cfg_file>]\n";
+                 "       [--input <source_file>] [--rules <lexical_rules_file>]\n"
+                 "       [--output <derivation_file>] [<cfg_file>]\n";
 }
 
 void writeTextFile(const std::string& path, const std::string& content) {
@@ -47,11 +47,10 @@ void writeTextFile(const std::string& path, const std::string& content) {
 int main(const int argc, char* argv[]) {
     bool apply_transform = false;
     bool print_grammar = false;
-    bool run_parser = true;
     std::optional<std::string> write_grammar_path;
+    std::optional<std::string> input_path;
     std::string cfg_path = "examples/java_cfg.txt";
     std::string rules_path = "examples/lexical_rules.txt";
-    std::string input_path = "examples/test_program.java";
     std::string derivation_path = "output/derivation.txt";
     bool has_positional_cfg = false;
 
@@ -67,10 +66,6 @@ int main(const int argc, char* argv[]) {
         }
         if (arg == "--print-grammar") {
             print_grammar = true;
-            continue;
-        }
-        if (arg == "--no-parse") {
-            run_parser = false;
             continue;
         }
         if (arg == "--write-grammar") {
@@ -149,10 +144,21 @@ int main(const int argc, char* argv[]) {
         }
         std::cout << table.toString();
 
-        if (run_parser) {
-            std::ifstream source_file(input_path, std::ios::binary);
+        if (input_path.has_value()) {
+            std::ifstream source_file(*input_path, std::ios::binary);
             if (!source_file) {
-                std::cerr << "Error: Could not open source input file at " << input_path << '\n';
+                std::cerr << "Error: Could not open source input file at " << *input_path << '\n';
+                return 1;
+            }
+
+            if (const std::filesystem::path output_path(derivation_path);
+                output_path.has_parent_path()) {
+                std::filesystem::create_directories(output_path.parent_path());
+            }
+            std::ofstream derivation_file(derivation_path, std::ios::binary);
+            if (!derivation_file) {
+                std::cerr << "Error: Could not open derivation output file at "
+                          << derivation_path << '\n';
                 return 1;
             }
 
@@ -160,17 +166,31 @@ int main(const int argc, char* argv[]) {
             Lexer lexer(minimized_dfa, source_file, &std::cerr);
 
             const PredictiveParser parser(table);
-            const ParseResult result = parser.drive(lexer, &std::cerr);
-            result.writeDerivationToFile(derivation_path);
+            const ParseResult result = parser.drive(lexer, &std::cerr, &derivation_file);
+            derivation_file.close();
+            if (!derivation_file) {
+                std::cerr << "Error: Failed while writing derivation output file at "
+                          << derivation_path << '\n';
+                return 1;
+            }
+
+            const std::size_t lexical_errors = lexer.getErrorCount();
+            const std::size_t syntax_errors = result.errors.size();
+            const bool succeeded = result.accepted && lexical_errors == 0;
 
             std::cout << '\n';
-            if (result.accepted) {
-                std::cout << "Parsing succeeded with no syntax errors.\n";
+            if (succeeded) {
+                std::cout << "Parsing succeeded with no errors.\n";
             } else {
-                std::cout << "Parsing completed with " << result.errors.size()
+                std::cout << "Parsing completed with " << lexical_errors
+                          << " lexical error(s) and " << syntax_errors
                           << " syntax error(s).\n";
             }
             std::cout << "Leftmost derivation written to: " << derivation_path << '\n';
+
+            if (!succeeded) {
+                return 1;
+            }
         }
     } catch (const std::exception& error) {
         std::cerr << "Error: " << error.what() << '\n';
