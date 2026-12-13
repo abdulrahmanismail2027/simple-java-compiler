@@ -490,3 +490,43 @@ TEST(GrammarTransformerTest, IsDeterministicAndHandlesEmptyGrammar) {
     const std::string second_run = formatGrammar(transformGrammar(raw));
     EXPECT_EQ(first_run, second_run);
 }
+
+TEST(GrammarTransformerTest, EliminatesIndirectLeftRecursionWhenNullableAjExposesEarlierAk) {
+    const Grammar input = CFGParser::parseString(
+        "# S = K | J | I\n"
+        "# K = I 'a' | 'k'\n"
+        "# J = \\L | 'j'\n"
+        "# I = J K 'b' | 'i'\n");
+    const Grammar transformed = transformGrammar(input);
+
+    const std::string expected =
+        "# S = K | J | I\n"
+        "# K = I 'a' | 'k'\n"
+        "# J = \\L | 'j'\n"
+        "# I = 'k' 'b' I' | 'j' K 'b' I' | 'i' I'\n"
+        "# I' = 'a' 'b' I' | \\L\n";
+    EXPECT_EQ(formatGrammar(transformed), expected);
+
+    for (const Production& prod : transformed.getProductionsFor(Symbol::nonTerminal("I"))) {
+        ASSERT_FALSE(prod.rhs.empty());
+        EXPECT_NE(prod.rhs.front(), Symbol::nonTerminal("K"));
+        EXPECT_NE(prod.rhs.front(), Symbol::nonTerminal("J"));
+        EXPECT_NE(prod.rhs.front(), Symbol::nonTerminal("I"));
+    }
+}
+
+TEST(GrammarTransformerTest, TerminatesOnGrowingHiddenLeftRecursionCycle) {
+    const Grammar input = CFGParser::parseString(
+        "# S = A | B | C\n"
+        "# A = B A 'x' | 'a'\n"
+        "# B = \\L | 'b'\n"
+        "# C = A 'c'\n");
+    const Grammar transformed = transformGrammar(input);
+
+    const std::string expected =
+        "# S = A | B | C\n"
+        "# A = B A 'x' | 'a'\n"
+        "# B = \\L | 'b'\n"
+        "# C = A 'x' 'c' | 'b' A 'x' 'c' | 'a' 'c'\n";
+    EXPECT_EQ(formatGrammar(transformed), expected);
+}

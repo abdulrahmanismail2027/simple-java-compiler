@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <span>
 #include <sstream>
 #include <unordered_set>
 #include <utility>
@@ -101,6 +102,80 @@ std::string formatRhs(const Production& production) {
     return out;
 }
 
+struct TrackedSymbol {
+    Symbol symbol;
+    std::vector<Symbol> ancestors;
+
+    bool operator==(const TrackedSymbol&) const = default;
+};
+
+using TrackedRhs = std::vector<TrackedSymbol>;
+
+std::vector<Production> expandEarlierNonTerminals(
+    const Symbol& ai,
+    const std::vector<Production>& initial_prods,
+    const std::span<const Symbol> earlier_non_terminals,
+    const Grammar& grammar
+) {
+    std::vector<TrackedRhs> working;
+    working.reserve(initial_prods.size());
+    for (const Production& prod : initial_prods) {
+        TrackedRhs tracked;
+        tracked.reserve(prod.rhs.size());
+        for (const Symbol& sym : prod.rhs) {
+            tracked.push_back({sym, {}});
+        }
+        pushUnique(working, std::move(tracked));
+    }
+
+    const auto can_expand = [&](const TrackedRhs& rhs) {
+        if (rhs.empty()) {
+            return false;
+        }
+        const Symbol& front = rhs.front().symbol;
+        return front.isNonTerminal() &&
+               std::ranges::contains(earlier_non_terminals, front) &&
+               !std::ranges::contains(rhs.front().ancestors, front);
+    };
+
+    while (std::ranges::any_of(working, can_expand)) {
+        std::vector<TrackedRhs> next_working;
+        for (const TrackedRhs& rhs : working) {
+            if (!can_expand(rhs)) {
+                pushUnique(next_working, rhs);
+                continue;
+            }
+
+            const Symbol& aj = rhs.front().symbol;
+            std::vector<Symbol> child_ancestors = rhs.front().ancestors;
+            child_ancestors.push_back(aj);
+
+            for (const Production& aj_prod : grammar.getProductionsFor(aj)) {
+                TrackedRhs expanded_rhs;
+                expanded_rhs.reserve(aj_prod.rhs.size() + rhs.size() - 1);
+                for (const Symbol& sym : aj_prod.rhs) {
+                    expanded_rhs.push_back({sym, child_ancestors});
+                }
+                expanded_rhs.insert(expanded_rhs.end(), rhs.begin() + 1, rhs.end());
+                pushUnique(next_working, std::move(expanded_rhs));
+            }
+        }
+        working = std::move(next_working);
+    }
+
+    std::vector<Production> result;
+    result.reserve(working.size());
+    for (const TrackedRhs& rhs : working) {
+        std::vector<Symbol> plain_rhs;
+        plain_rhs.reserve(rhs.size());
+        for (const TrackedSymbol& tracked : rhs) {
+            plain_rhs.push_back(tracked.symbol);
+        }
+        pushUnique(result, Production(ai, std::move(plain_rhs)));
+    }
+    return result;
+}
+
 }
 
 Grammar eliminateLeftRecursion(const Grammar& grammar) {
@@ -118,32 +193,12 @@ Grammar eliminateLeftRecursion(const Grammar& grammar) {
 
     for (std::size_t i = 0; i < ordered_non_terminals.size(); ++i) {
         const Symbol& ai = ordered_non_terminals[i];
-        std::vector<Production> current_prods = result.getProductionsFor(ai);
-
-        for (std::size_t j = 0; j < i; ++j) {
-            const Symbol& aj = ordered_non_terminals[j];
-            const std::vector<Production> aj_prods = result.getProductionsFor(aj);
-
-            // Repeat while any alternative starts with Aj: a nullable Aj can
-            // expose a new leading Aj on the same RHS while strictly shortening it.
-            while (std::ranges::any_of(current_prods, [&](const Production& prod) {
-                return !prod.rhs.empty() && prod.rhs.front() == aj;
-            })) {
-                std::vector<Production> expanded;
-                for (const Production& prod : current_prods) {
-                    if (!prod.rhs.empty() && prod.rhs.front() == aj) {
-                        for (const Production& aj_prod : aj_prods) {
-                            std::vector<Symbol> new_rhs = aj_prod.rhs;
-                            new_rhs.insert(new_rhs.end(), prod.rhs.begin() + 1, prod.rhs.end());
-                            pushUnique(expanded, Production(ai, std::move(new_rhs)));
-                        }
-                    } else {
-                        pushUnique(expanded, prod);
-                    }
-                }
-                current_prods = std::move(expanded);
-            }
-        }
+        const std::span<const Symbol> earlier(ordered_non_terminals.data(), i);
+        const std::vector<Production> current_prods = expandEarlierNonTerminals(
+            ai,
+            result.getProductionsFor(ai),
+            earlier,
+            result);
 
         std::vector<std::vector<Symbol>> recursive_suffixes;
         std::vector<Production> non_recursive;
