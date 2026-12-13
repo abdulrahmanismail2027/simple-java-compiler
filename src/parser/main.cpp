@@ -1,3 +1,105 @@
-int main() {
+#include "grammar/Grammar.h"
+#include "grammar/GrammarTransformer.h"
+#include "io/CFGParser.h"
+
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace {
+
+void printUsage(const std::string_view program_name) {
+    std::cout << "Usage: " << program_name
+              << " [--transform] [--print-grammar] [--write-grammar <path>] [<cfg_file>]\n";
+}
+
+void writeTextFile(const std::string& path, const std::string& content) {
+    if (const std::filesystem::path output_path(path); output_path.has_parent_path()) {
+        std::filesystem::create_directories(output_path.parent_path());
+    }
+
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+        throw std::runtime_error("Could not open grammar output file at " + path);
+    }
+
+    out << content;
+    out.close();
+    if (!out) {
+        throw std::runtime_error("Failed while writing grammar output file at " + path);
+    }
+}
+
+}
+
+int main(const int argc, char* argv[]) {
+    bool apply_transform = false;
+    bool print_grammar = false;
+    std::optional<std::string> write_grammar_path;
+    std::string cfg_path = "examples/java_cfg.txt";
+    bool has_positional_cfg = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "-h" || arg == "--help") {
+            printUsage(argc > 0 ? argv[0] : "parser_main");
+            return 0;
+        }
+        if (arg == "--transform") {
+            apply_transform = true;
+            continue;
+        }
+        if (arg == "--print-grammar") {
+            print_grammar = true;
+            continue;
+        }
+        if (arg == "--write-grammar") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: --write-grammar requires a file path argument.\n";
+                return 1;
+            }
+            write_grammar_path = argv[++i];
+            continue;
+        }
+        if (arg.starts_with('-')) {
+            std::cerr << "Error: Unknown option '" << arg << "'.\n";
+            printUsage(argc > 0 ? argv[0] : "parser_main");
+            return 1;
+        }
+        if (has_positional_cfg) {
+            std::cerr << "Error: Unexpected extra positional argument '" << arg << "'.\n";
+            return 1;
+        }
+        cfg_path = std::string(arg);
+        has_positional_cfg = true;
+    }
+
+    try {
+        Grammar grammar = CFGParser(cfg_path).parse();
+
+        if (apply_transform) {
+            grammar = transformGrammar(grammar);
+        }
+
+        // Hook point: First/Follow computation, ParseTable construction, and the
+        // LL(1) predictive parser driver plug in here using `grammar`.
+
+        if (print_grammar) {
+            std::cout << formatGrammar(grammar);
+        }
+
+        if (write_grammar_path.has_value()) {
+            writeTextFile(*write_grammar_path, formatGrammar(grammar));
+        }
+    } catch (const std::exception& error) {
+        std::cerr << "Error: " << error.what() << '\n';
+        return 1;
+    }
+
     return 0;
 }

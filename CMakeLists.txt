@@ -12,6 +12,7 @@ add_library(core
 
 add_library(grammar
         src/grammar/Grammar.cpp
+        src/grammar/GrammarTransformer.cpp
         src/grammar/ParseTable.cpp
         src/grammar/Production.cpp
 )
