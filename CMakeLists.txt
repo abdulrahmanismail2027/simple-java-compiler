@@ -12,6 +12,7 @@ add_library(core
 
 add_library(grammar
         src/grammar/Grammar.cpp
+        src/grammar/GrammarTransformer.cpp
         src/grammar/ParseTable.cpp
         src/grammar/Production.cpp
 )
@@ -68,6 +69,7 @@ add_executable(unit_tests
         tests/automata/test_DFAConstruction.cpp
         tests/automata/test_DFAMinimization.cpp
         tests/grammar/test_Grammar.cpp
+        tests/grammar/test_GrammarTransformer.cpp
         tests/grammar/test_ParseTable.cpp
         tests/io/test_CFGParser.cpp
         tests/io/test_RuleParser.cpp
