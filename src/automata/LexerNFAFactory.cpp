@@ -32,7 +32,7 @@ std::string decodePunctuation(const std::string& punctuation) {
     return result;
 }
 
-} // namespace
+}
 
 NFA LexerNFAFactory::build(const ParsedRules& rules) {
     const RegexPreprocessor preprocessor(rules);

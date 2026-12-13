@@ -89,7 +89,7 @@ void expectTreesEqual(
     }
 }
 
-} // namespace
+}
 
 TEST(RegexParserTest, ParsesSingleSymbol) {
     RegexParser parser("a");

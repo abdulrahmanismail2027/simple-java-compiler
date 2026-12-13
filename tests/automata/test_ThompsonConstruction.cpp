@@ -49,7 +49,7 @@ void expectSingleAcceptState(const NFA& nfa, const int expected) {
     EXPECT_TRUE(acceptStates.contains(expected));
 }
 
-} // namespace
+}
 
 // ============================================================
 // 1. Symbol construction
