@@ -1,9 +1,14 @@
 #include <gtest/gtest.h>
 
 #include "core/Token.h"
+#include "grammar/FirstFollow.h"
+#include "grammar/Grammar.h"
+#include "grammar/GrammarTransformer.h"
 #include "grammar/ParseTable.h"
+#include "grammar/ParseTableBuilder.h"
 #include "grammar/Production.h"
 #include "grammar/Symbol.h"
+#include "io/CFGParser.h"
 #include "lexer/Lexer.h"
 #include "parser/PredictiveParser.h"
 
@@ -461,4 +466,39 @@ TEST(PredictiveParserTest, WritesLeftmostDerivationToFile) {
     std::filesystem::remove(temp_file);
 
     EXPECT_EQ(lines, result.derivation);
+}
+
+TEST(PredictiveParserTest, EndToEndPipelineFromCFGFileAndLexicalRules) {
+    const std::string cfg_path = findExampleFile("examples/java_cfg.txt");
+    const std::string rules_path = findExampleFile("examples/lexical_rules.txt");
+    ASSERT_TRUE(std::filesystem::exists(cfg_path)) << "Missing CFG file: " << cfg_path;
+    ASSERT_TRUE(std::filesystem::exists(rules_path)) << "Missing rules file: " << rules_path;
+
+    const Grammar raw_grammar = CFGParser(cfg_path).parse();
+    const Grammar ll1_grammar = transformGrammar(raw_grammar);
+    const FirstFollow sets(ll1_grammar);
+    const ParseTable table = buildParseTable(ll1_grammar, sets);
+    ASSERT_FALSE(table.hasConflicts());
+
+    const DFA dfa = Lexer::buildDFAFromRulesFile(rules_path);
+    const PredictiveParser parser(table);
+
+    std::istringstream valid_source(R"(
+        int pass;
+        pass = 0;
+        while (pass != 10)
+        {
+            pass = pass + 1;
+        }
+    )");
+    Lexer valid_lexer(dfa, valid_source);
+    const ParseResult valid_result = parser.drive(valid_lexer);
+
+    EXPECT_TRUE(valid_result.accepted);
+    EXPECT_TRUE(valid_result.errors.empty());
+    ASSERT_FALSE(valid_result.derivation.empty());
+    EXPECT_EQ(valid_result.derivation.front(), "METHOD_BODY");
+    EXPECT_EQ(
+        valid_result.derivation.back(),
+        "int id ; id assign num ; while ( id relop num ) { id assign id addop num ; }");
 }
