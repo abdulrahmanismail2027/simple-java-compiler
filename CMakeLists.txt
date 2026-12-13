@@ -59,6 +59,7 @@ add_executable(unit_tests
         tests/automata/test_DFAConstruction.cpp
         tests/automata/test_DFAMinimization.cpp
         tests/grammar/test_Grammar.cpp
+        tests/grammar/test_GrammarTransformer.cpp
         tests/grammar/test_ParseTable.cpp
         tests/io/test_CFGParser.cpp
         tests/io/test_RuleParser.cpp
