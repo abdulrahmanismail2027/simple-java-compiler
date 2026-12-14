@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.3)
+cmake_minimum_required(VERSION 3.25)
 project(simple_java_compiler)
 
 set(CMAKE_CXX_STANDARD 26)
@@ -86,3 +86,4 @@ target_link_libraries(unit_tests PRIVATE core grammar io automata regex lexer pa
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
+ 

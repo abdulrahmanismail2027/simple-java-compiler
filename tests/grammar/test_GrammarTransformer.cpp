@@ -525,8 +525,39 @@ TEST(GrammarTransformerTest, TerminatesOnGrowingHiddenLeftRecursionCycle) {
 
     const std::string expected =
         "# S = A | B | C\n"
-        "# A = B A 'x' | 'a'\n"
+        "# A = 'b' A 'x' A' | 'a' A'\n"
         "# B = \\L | 'b'\n"
-        "# C = A 'x' 'c' | 'b' A 'x' 'c' | 'a' 'c'\n";
+        "# C = 'b' A 'x' A' 'c' | 'a' A' 'c'\n"
+        "# A' = 'x' A' | \\L\n";
     EXPECT_EQ(formatGrammar(transformed), expected);
 }
+
+TEST(GrammarTransformerTest, EliminatesHiddenLeftRecursionWhenNullableNonTerminalAppearsAfterRecursiveRule) {
+    const Grammar single_nullable = CFGParser::parseString(
+        "# A = B A 'a' | 'c'\n"
+        "# B = \\L\n");
+    const Grammar transformed_single = transformGrammar(single_nullable);
+
+    const std::string expected_single =
+        "# A = 'c' A'\n"
+        "# A' = 'a' A' | \\L\n";
+    EXPECT_EQ(formatGrammar(transformed_single), expected_single);
+    EXPECT_FALSE(buildLL1ParseTable(transformed_single).hasConflicts());
+
+    const Grammar multi_nullable = CFGParser::parseString(
+        "# A = B C A 'a' | 'x'\n"
+        "# B = \\L | 'b'\n"
+        "# C = \\L | 'c'\n");
+    const Grammar transformed_multi = transformGrammar(multi_nullable);
+
+    const Symbol a = Symbol::nonTerminal("A");
+    const Symbol b = Symbol::nonTerminal("B");
+    const Symbol c = Symbol::nonTerminal("C");
+    for (const Production& prod : transformed_multi.getProductionsFor(a)) {
+        ASSERT_FALSE(prod.rhs.empty());
+        EXPECT_NE(prod.rhs.front(), a);
+        EXPECT_NE(prod.rhs.front(), b);
+        EXPECT_NE(prod.rhs.front(), c);
+    }
+}
+ 
