@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "grammar/Grammar.h"
+#include "grammar/GrammarTransformer.h"
 #include "grammar/Symbol.h"
 #include "io/CFGParser.h"
 
@@ -124,4 +125,45 @@ TEST(CFGParserTest, RejectsMalformedInputsAndSyntaxBugs) {
     EXPECT_THROW((void)CFGParser::parseString("# A = \\LA\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# A = '$'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# A = $\n"), std::runtime_error);
+    EXPECT_THROW((void)CFGParser::parseString("# A'B = 'a'\n"), std::runtime_error);
+}
+
+TEST(CFGParserTest, ParsesPrimedNonTerminalsAndRoundTripsTransformedGrammar) {
+    const Grammar grammar = CFGParser::parseString(
+        "# E = T E'\n"
+        "# E' = '+' T E' | \\L\n"
+        "# T = 'id' T''\n"
+        "# T'' = '*' 'id' T''|\\L\n"
+        "# F = E' 'a'\n");
+
+    EXPECT_TRUE(grammar.hasNonTerminal(Symbol::nonTerminal("E'")));
+    EXPECT_TRUE(grammar.hasNonTerminal(Symbol::nonTerminal("T''")));
+    EXPECT_TRUE(grammar.getUndefinedNonTerminals().empty());
+
+    const auto& f_prods = grammar.getProductionsFor(Symbol::nonTerminal("F"));
+    ASSERT_EQ(f_prods.size(), 1u);
+    EXPECT_EQ(
+        f_prods[0].rhs,
+        (std::vector{Symbol::nonTerminal("E'"), Symbol::terminal("a")}));
+
+    const std::filesystem::path java_cfg =
+        std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+        "examples" / "java_cfg.txt";
+    const Grammar transformed = transformGrammar(CFGParser(java_cfg.string()).parse());
+    const std::string formatted = formatGrammar(transformed);
+    const Grammar reparsed = CFGParser::parseString(formatted);
+    EXPECT_EQ(reparsed.getStartSymbol(), transformed.getStartSymbol());
+    EXPECT_EQ(reparsed.getNonTerminals().size(), transformed.getNonTerminals().size());
+    EXPECT_TRUE(reparsed.getUndefinedNonTerminals().empty());
+    for (const Symbol& nt : transformed.getNonTerminals()) {
+        EXPECT_EQ(reparsed.getProductionsFor(nt), transformed.getProductionsFor(nt));
+    }
+}
+
+TEST(CFGParserTest, StripsUtf8BomOnFirstLine) {
+    const Grammar grammar = CFGParser::parseString("\xEF\xBB\xBF# S = 'a'\n");
+    EXPECT_EQ(grammar.getStartSymbol(), Symbol::nonTerminal("S"));
+    EXPECT_EQ(
+        grammar.getProductionsFor(Symbol::nonTerminal("S")),
+        (std::vector{Production(Symbol::nonTerminal("S"), {Symbol::terminal("a")})}));
 }

@@ -156,6 +156,19 @@ Symbol parseUnquotedSymbol(
         token.push_back(rhs_text[pos++]);
     }
 
+    if (!token.empty() && pos < rhs_text.size() && rhs_text[pos] == '\'') {
+        std::size_t prime_end = pos;
+        while (prime_end < rhs_text.size() && rhs_text[prime_end] == '\'') {
+            ++prime_end;
+        }
+        if (prime_end == rhs_text.size() || isWhitespace(rhs_text[prime_end]) ||
+            rhs_text[prime_end] == '|' || rhs_text[prime_end] == '=' ||
+            rhs_text[prime_end] == '#') {
+            token.append(rhs_text.substr(pos, prime_end - pos));
+            pos = prime_end;
+        }
+    }
+
     return Symbol::nonTerminal(std::move(token));
 }
 
@@ -198,13 +211,31 @@ void parseRuleBlock(
     const std::size_t lhs_start = pos;
     while (pos < rule_text.size() &&
            !isWhitespace(rule_text[pos]) &&
-           rule_text[pos] != '=') {
+           rule_text[pos] != '=' &&
+           rule_text[pos] != '\'') {
         if (isForbiddenLhsChar(rule_text[pos])) {
             throw std::runtime_error(
                 linePrefix(line_number) + "Invalid character '" +
                 std::string(1, rule_text[pos]) + "' in production LHS.");
         }
         ++pos;
+    }
+
+    if (pos == lhs_start && pos < rule_text.size() && rule_text[pos] == '\'') {
+        throw std::runtime_error(
+            linePrefix(line_number) + "Invalid character ''' in production LHS.");
+    }
+
+    if (pos > lhs_start) {
+        while (pos < rule_text.size() && rule_text[pos] == '\'') {
+            ++pos;
+        }
+        if (pos < rule_text.size() &&
+            !isWhitespace(rule_text[pos]) &&
+            rule_text[pos] != '=') {
+            throw std::runtime_error(
+                linePrefix(line_number) + "Invalid character ''' in production LHS.");
+        }
     }
 
     const std::string_view lhs_name = rule_text.substr(lhs_start, pos - lhs_start);
@@ -257,6 +288,9 @@ Grammar CFGParser::parseStream(std::istream& input) {
     std::size_t line_number = 0;
     while (std::getline(input, line)) {
         ++line_number;
+        if (line_number == 1 && line.starts_with("\xEF\xBB\xBF")) {
+            line.erase(0, 3);
+        }
         const std::string_view trimmed = trim(line);
         if (trimmed.empty()) {
             continue;

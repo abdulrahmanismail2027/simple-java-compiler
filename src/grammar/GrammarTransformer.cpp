@@ -111,10 +111,67 @@ struct TrackedSymbol {
 
 using TrackedRhs = std::vector<TrackedSymbol>;
 
+std::unordered_set<Symbol> computeNullableNonTerminals(const Grammar& grammar) {
+    std::unordered_set<Symbol> nullable;
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const Symbol& nt : grammar.getNonTerminals()) {
+            if (nullable.contains(nt)) {
+                continue;
+            }
+            for (const Production& prod : grammar.getProductionsFor(nt)) {
+                const bool all_nullable = std::ranges::all_of(
+                    prod.rhs,
+                    [&](const Symbol& sym) {
+                        return sym.isEpsilon() ||
+                               (sym.isNonTerminal() && nullable.contains(sym));
+                    });
+                if (all_nullable) {
+                    nullable.insert(nt);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+    }
+    return nullable;
+}
+
+bool hidesRecursionOrEarlier(
+    const TrackedRhs& rhs,
+    const Symbol& ai,
+    const std::span<const Symbol> earlier_non_terminals,
+    const std::unordered_set<Symbol>& nullable_non_terminals
+) {
+    if (rhs.size() < 2) {
+        return false;
+    }
+    const Symbol& front = rhs.front().symbol;
+    if (!front.isNonTerminal() ||
+        front == ai ||
+        !nullable_non_terminals.contains(front) ||
+        std::ranges::contains(rhs.front().ancestors, front)) {
+        return false;
+    }
+
+    for (std::size_t idx = 1; idx < rhs.size(); ++idx) {
+        const Symbol& sym = rhs[idx].symbol;
+        if (sym == ai || std::ranges::contains(earlier_non_terminals, sym)) {
+            return true;
+        }
+        if (!sym.isNonTerminal() || !nullable_non_terminals.contains(sym)) {
+            return false;
+        }
+    }
+    return false;
+}
+
 std::vector<Production> expandEarlierNonTerminals(
     const Symbol& ai,
     const std::vector<Production>& initial_prods,
     const std::span<const Symbol> earlier_non_terminals,
+    const std::unordered_set<Symbol>& nullable_non_terminals,
     const Grammar& grammar
 ) {
     std::vector<TrackedRhs> working;
@@ -133,9 +190,11 @@ std::vector<Production> expandEarlierNonTerminals(
             return false;
         }
         const Symbol& front = rhs.front().symbol;
-        return front.isNonTerminal() &&
-               std::ranges::contains(earlier_non_terminals, front) &&
-               !std::ranges::contains(rhs.front().ancestors, front);
+        if (!front.isNonTerminal() || std::ranges::contains(rhs.front().ancestors, front)) {
+            return false;
+        }
+        return std::ranges::contains(earlier_non_terminals, front) ||
+               hidesRecursionOrEarlier(rhs, ai, earlier_non_terminals, nullable_non_terminals);
     };
 
     while (std::ranges::any_of(working, can_expand)) {
@@ -194,10 +253,13 @@ Grammar eliminateLeftRecursion(const Grammar& grammar) {
     for (std::size_t i = 0; i < ordered_non_terminals.size(); ++i) {
         const Symbol& ai = ordered_non_terminals[i];
         const std::span<const Symbol> earlier(ordered_non_terminals.data(), i);
+        const std::unordered_set<Symbol> nullable_non_terminals =
+            computeNullableNonTerminals(result);
         const std::vector<Production> current_prods = expandEarlierNonTerminals(
             ai,
             result.getProductionsFor(ai),
             earlier,
+            nullable_non_terminals,
             result);
 
         std::vector<std::vector<Symbol>> recursive_suffixes;
@@ -348,3 +410,4 @@ std::string formatGrammar(const Grammar& grammar) {
     }
     return out.str();
 }
+ 
