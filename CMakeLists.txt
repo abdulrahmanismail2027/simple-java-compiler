@@ -86,4 +86,3 @@ target_link_libraries(unit_tests PRIVATE core grammar io automata regex lexer pa
 
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
- 

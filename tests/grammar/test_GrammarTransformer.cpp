@@ -560,4 +560,3 @@ TEST(GrammarTransformerTest, EliminatesHiddenLeftRecursionWhenNullableNonTermina
         EXPECT_NE(prod.rhs.front(), c);
     }
 }
- 
