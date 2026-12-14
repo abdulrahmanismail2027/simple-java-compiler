@@ -4,6 +4,8 @@
 #include "grammar/ParseTable.h"
 #include "grammar/ParseTableBuilder.h"
 #include "io/CFGParser.h"
+#include "lexer/Lexer.h"
+#include "parser/PredictiveParser.h"
 
 #include <exception>
 #include <filesystem>
@@ -18,7 +20,9 @@ namespace {
 
 void printUsage(const std::string_view program_name) {
     std::cout << "Usage: " << program_name
-              << " [--transform] [--print-grammar] [--write-grammar <path>] [<cfg_file>]\n";
+              << " [--transform] [--print-grammar] [--write-grammar <path>]\n"
+                 "       [--input <source_file>] [--rules <lexical_rules_file>]\n"
+                 "       [--output <derivation_file>] [<cfg_file>]\n";
 }
 
 void writeTextFile(const std::string& path, const std::string& content) {
@@ -44,7 +48,10 @@ int main(const int argc, char* argv[]) {
     bool apply_transform = false;
     bool print_grammar = false;
     std::optional<std::string> write_grammar_path;
+    std::optional<std::string> input_path;
     std::string cfg_path = "examples/java_cfg.txt";
+    std::string rules_path = "examples/lexical_rules.txt";
+    std::string derivation_path = "output/derivation.txt";
     bool has_positional_cfg = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -67,6 +74,30 @@ int main(const int argc, char* argv[]) {
                 return 1;
             }
             write_grammar_path = argv[++i];
+            continue;
+        }
+        if (arg == "--rules") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: --rules requires a file path argument.\n";
+                return 1;
+            }
+            rules_path = argv[++i];
+            continue;
+        }
+        if (arg == "--input") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: --input requires a file path argument.\n";
+                return 1;
+            }
+            input_path = argv[++i];
+            continue;
+        }
+        if (arg == "--output") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: --output requires a file path argument.\n";
+                return 1;
+            }
+            derivation_path = argv[++i];
             continue;
         }
         if (arg.starts_with('-')) {
@@ -113,7 +144,54 @@ int main(const int argc, char* argv[]) {
         }
         std::cout << table.toString();
 
-        // Hook point: the LL(1) predictive parser driver plugs in here using `table`.
+        if (input_path.has_value()) {
+            std::ifstream source_file(*input_path, std::ios::binary);
+            if (!source_file) {
+                std::cerr << "Error: Could not open source input file at " << *input_path << '\n';
+                return 1;
+            }
+
+            if (const std::filesystem::path output_path(derivation_path);
+                output_path.has_parent_path()) {
+                std::filesystem::create_directories(output_path.parent_path());
+            }
+            std::ofstream derivation_file(derivation_path, std::ios::binary);
+            if (!derivation_file) {
+                std::cerr << "Error: Could not open derivation output file at "
+                          << derivation_path << '\n';
+                return 1;
+            }
+
+            const DFA minimized_dfa = Lexer::buildDFAFromRulesFile(rules_path);
+            Lexer lexer(minimized_dfa, source_file, &std::cerr);
+
+            const PredictiveParser parser(table);
+            const ParseResult result = parser.drive(lexer, &std::cerr, &derivation_file);
+            derivation_file.close();
+            if (!derivation_file) {
+                std::cerr << "Error: Failed while writing derivation output file at "
+                          << derivation_path << '\n';
+                return 1;
+            }
+
+            const std::size_t lexical_errors = lexer.getErrorCount();
+            const std::size_t syntax_errors = result.errors.size();
+            const bool succeeded = result.accepted && lexical_errors == 0;
+
+            std::cout << '\n';
+            if (succeeded) {
+                std::cout << "Parsing succeeded with no errors.\n";
+            } else {
+                std::cout << "Parsing completed with " << lexical_errors
+                          << " lexical error(s) and " << syntax_errors
+                          << " syntax error(s).\n";
+            }
+            std::cout << "Leftmost derivation written to: " << derivation_path << '\n';
+
+            if (!succeeded) {
+                return 1;
+            }
+        }
     } catch (const std::exception& error) {
         std::cerr << "Error: " << error.what() << '\n';
         return 1;
