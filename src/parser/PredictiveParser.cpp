@@ -1,5 +1,6 @@
 #include "parser/PredictiveParser.h"
 
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <ranges>
@@ -145,6 +146,10 @@ ParseResult PredictiveParser::drive(
         if (error_stream != nullptr) {
             *error_stream << err.message << '\n';
         }
+        // Mark the recovery at the point in the derivation where it happened.
+        if (derivation_stream != nullptr) {
+            *derivation_stream << "*** " << err.message << '\n';
+        }
         result.trace.push_back(err.message);
         result.errors.push_back(std::move(err));
     };
@@ -176,6 +181,20 @@ ParseResult PredictiveParser::drive(
     };
     auto current_lexeme = [&]() -> std::string {
         return current_token.has_value() ? current_token->token.attribute_value : "$";
+    };
+
+    // The grammar may name an operator by its lexeme ('=') where the lexer reports a class
+    // (assign). Word lexemes are excluded so that an identifier called "num" is not a 'num'.
+    auto lexeme_symbol = [&]() -> std::optional<Symbol> {
+        if (!current_token.has_value()) {
+            return std::nullopt;
+        }
+        const std::string& lexeme = current_token->token.attribute_value;
+        if (lexeme.empty() || lexeme == "$" ||
+            std::isalnum(static_cast<unsigned char>(lexeme.front())) != 0) {
+            return std::nullopt;
+        }
+        return Symbol::terminal(lexeme);
     };
 
     while (!parse_stack.empty()) {
@@ -231,7 +250,7 @@ ParseResult PredictiveParser::drive(
 
         // Case 2: Terminal on top of stack.
         if (top.isTerminal()) {
-            if (top == lookahead) {
+            if (top == lookahead || top == lexeme_symbol()) {
                 parse_stack.pop();
                 ++cursor;
                 result.trace.push_back(
@@ -258,7 +277,14 @@ ParseResult PredictiveParser::drive(
         }
 
         // Case 3: Non-terminal on top of stack.
-        const TableEntry entry = parse_table_.getEntry(top, lookahead);
+        TableEntry entry = parse_table_.getEntry(top, lookahead);
+        if (!entry.isProduction()) {
+            if (const auto by_lexeme = lexeme_symbol(); by_lexeme.has_value()) {
+                if (TableEntry other = parse_table_.getEntry(top, *by_lexeme); other.isProduction()) {
+                    entry = std::move(other);
+                }
+            }
+        }
 
         if (entry.isProduction() && entry.production.has_value()) {
             const Production& prod = *entry.production;

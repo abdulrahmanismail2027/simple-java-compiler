@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstddef>
 #include <stdexcept>
+#include <string_view>
 
 RegexPreprocessor::RegexPreprocessor(const ParsedRules& rules) : rules(rules) {}
 
@@ -61,6 +62,9 @@ std::string RegexPreprocessor::expandRanges(const std::string& regex) {
                     for (unsigned int c = first; c <= last; ++c) {
                         if (c != first) {
                             result += '|';
+                        }
+                        if (std::string_view("()|*+\\").contains(static_cast<char>(c))) {
+                            result += '\\';
                         }
                         result += static_cast<char>(c);
                     }

@@ -410,4 +410,3 @@ std::string formatGrammar(const Grammar& grammar) {
     }
     return out.str();
 }
- 

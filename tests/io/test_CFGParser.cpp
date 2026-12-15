@@ -106,7 +106,7 @@ TEST(CFGParserTest, RejectsMalformedInputsAndSyntaxBugs) {
     EXPECT_THROW((void)CFGParser::parseString("A = 'a'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# A = 'a'\nB = 'b'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# A = 'a' # B = 'b'\n"), std::runtime_error);
-    EXPECT_THROW((void)CFGParser::parseString("# A::= 'a'\n"), std::runtime_error);
+    EXPECT_THROW((void)CFGParser::parseString("# A: = 'a'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# $ = 'a'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# A 'a'\n"), std::runtime_error);
     EXPECT_THROW((void)CFGParser::parseString("# = 'a'\n"), std::runtime_error);
@@ -157,6 +157,29 @@ TEST(CFGParserTest, ParsesPrimedNonTerminalsAndRoundTripsTransformedGrammar) {
     EXPECT_TRUE(reparsed.getUndefinedNonTerminals().empty());
     for (const Symbol& nt : transformed.getNonTerminals()) {
         EXPECT_EQ(reparsed.getProductionsFor(nt), transformed.getProductionsFor(nt));
+    }
+}
+
+TEST(CFGParserTest, ParsesQuotedOperatorsAdjacentToNonTerminals) {
+    const Symbol s = Symbol::nonTerminal("S");
+    const Symbol t = Symbol::nonTerminal("T");
+    for (const std::string op : {"=", "#", "+", "=="}) {
+        const Grammar grammar = CFGParser::parseString(
+            "# S = T'" + op + "'T\n"
+            "# T = 'a'\n");
+        EXPECT_EQ(
+            grammar.getProductionsFor(s),
+            (std::vector{Production(s, {t, Symbol::terminal(op), t})}));
+    }
+}
+
+TEST(CFGParserTest, AcceptsColonEqualsRulesAndCurlyQuotes) {
+    const std::string expected = "# S = A 'x' | A' '::='\n# A = 'a'\n# A' = 'b'\n";
+    for (const std::string text : {
+             "# S ::= A 'x'\n| A' '::='\n# A::='a'\n# A'::= 'b'\n",
+             "S ::= A 'x'\n| A' '::='\nA::='a'\nA' ::= 'b'\n",
+             "# S = A \xE2\x80\x98x\xE2\x80\x99\n| A' \xE2\x80\x98::=\xE2\x80\x98\n# A = 'a'\n# A' = 'b'\n"}) {
+        EXPECT_EQ(formatGrammar(CFGParser::parseString(text)), expected);
     }
 }
 
