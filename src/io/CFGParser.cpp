@@ -51,6 +51,30 @@ void skipWhitespace(const std::string_view text, std::size_t& pos) {
     }
 }
 
+// Copying a grammar out of a PDF or word processor turns ' into U+2018/U+2019.
+void normalizeQuotes(std::string& line) {
+    for (const std::string_view curly : {"\xE2\x80\x98", "\xE2\x80\x99"}) {
+        for (std::size_t at = line.find(curly); at != std::string::npos; at = line.find(curly, at)) {
+            line.replace(at, curly.size(), "'");
+        }
+    }
+}
+
+// True for "LHS ::= ...", which starts a rule even without a leading '#'.
+bool startsColonRule(const std::string_view line) {
+    std::size_t pos = 0;
+    while (pos < line.size() &&
+           (std::isalnum(static_cast<unsigned char>(line[pos])) != 0 ||
+            line[pos] == '_' || (pos > 0 && line[pos] == '\''))) {
+        ++pos;
+    }
+    if (pos == 0) {
+        return false;
+    }
+    skipWhitespace(line, pos);
+    return line.substr(pos).starts_with("::=");
+}
+
 void commitAlternative(
     const Symbol& lhs,
     std::vector<Symbol>& alternative,
@@ -162,8 +186,7 @@ Symbol parseUnquotedSymbol(
             ++prime_end;
         }
         if (prime_end == rhs_text.size() || isWhitespace(rhs_text[prime_end]) ||
-            rhs_text[prime_end] == '|' || rhs_text[prime_end] == '=' ||
-            rhs_text[prime_end] == '#') {
+            rhs_text[prime_end] == '|') {
             token.append(rhs_text.substr(pos, prime_end - pos));
             pos = prime_end;
         }
@@ -212,7 +235,8 @@ void parseRuleBlock(
     while (pos < rule_text.size() &&
            !isWhitespace(rule_text[pos]) &&
            rule_text[pos] != '=' &&
-           rule_text[pos] != '\'') {
+           rule_text[pos] != '\'' &&
+           !rule_text.substr(pos).starts_with("::=")) {
         if (isForbiddenLhsChar(rule_text[pos])) {
             throw std::runtime_error(
                 linePrefix(line_number) + "Invalid character '" +
@@ -232,7 +256,8 @@ void parseRuleBlock(
         }
         if (pos < rule_text.size() &&
             !isWhitespace(rule_text[pos]) &&
-            rule_text[pos] != '=') {
+            rule_text[pos] != '=' &&
+            !rule_text.substr(pos).starts_with("::=")) {
             throw std::runtime_error(
                 linePrefix(line_number) + "Invalid character ''' in production LHS.");
         }
@@ -245,6 +270,9 @@ void parseRuleBlock(
     }
 
     skipWhitespace(rule_text, pos);
+    if (rule_text.substr(pos).starts_with("::=")) {
+        pos += 2;
+    }
     if (pos >= rule_text.size() || rule_text[pos] != '=') {
         throw std::runtime_error(
             linePrefix(line_number) + "Expected '=' after LHS '" + std::string(lhs_name) + "'.");
@@ -291,16 +319,18 @@ Grammar CFGParser::parseStream(std::istream& input) {
         if (line_number == 1 && line.starts_with("\xEF\xBB\xBF")) {
             line.erase(0, 3);
         }
+        normalizeQuotes(line);
         const std::string_view trimmed = trim(line);
         if (trimmed.empty()) {
             continue;
         }
 
-        if (trimmed.front() == '#') {
+        const bool has_hash = trimmed.front() == '#';
+        if (has_hash || startsColonRule(trimmed)) {
             if (current_rule_line != 0) {
                 parseRuleBlock(current_rule, current_rule_line, grammar);
             }
-            current_rule.assign(trimmed.substr(1));
+            current_rule.assign(trimmed.substr(has_hash ? 1 : 0));
             current_rule_line = line_number;
         } else {
             if (current_rule_line == 0) {

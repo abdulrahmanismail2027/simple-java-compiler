@@ -12,6 +12,7 @@
 #include "lexer/Lexer.h"
 #include "parser/PredictiveParser.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -571,6 +572,30 @@ TEST(PredictiveParserTest, StreamsDerivationDirectlyWithoutBufferingInMemory) {
     EXPECT_EQ(lines.back(), "id + id");
 }
 
+TEST(PredictiveParserTest, MarksEachRecoveryInTheStreamedDerivation) {
+    const ParseTable table = buildExpressionParseTable();
+    const PredictiveParser parser(table);
+
+    // '(' 'id' with the closing ')' missing: the parser inserts it at end of input.
+    std::ostringstream streamed;
+    const ParseResult result =
+        parser.drive(std::vector{Token("(", "("), Token("id", "x")}, nullptr, &streamed);
+    ASSERT_EQ(result.errors.size(), 1u);
+
+    std::istringstream lines_in(streamed.str());
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(lines_in, line);) {
+        lines.push_back(line);
+    }
+    ASSERT_EQ(lines.size(), result.derivation_steps + 1);
+    const auto marker = std::ranges::find_if(
+        lines, [](const std::string& line) { return line.starts_with("*** "); });
+    ASSERT_NE(marker, lines.end());
+    EXPECT_EQ(*marker, "*** " + result.errors.front().message);
+    EXPECT_EQ(*(marker - 1), "( id ) T' E'");
+    EXPECT_EQ(lines.back(), "( id )");
+}
+
 TEST(PredictiveParserTest, DoesNotTreatLiteralDollarTokenAsEndOfInput) {
     const ParseTable table = buildExpressionParseTable();
     const PredictiveParser parser(table);
@@ -587,4 +612,19 @@ TEST(PredictiveParserTest, DoesNotTreatLiteralDollarTokenAsEndOfInput) {
     EXPECT_FALSE(result.accepted);
     EXPECT_GE(result.errors.size(), 2u);
     EXPECT_NE(result.errors.front().message.find("illegal token '$'"), std::string::npos);
+}
+
+TEST(PredictiveParserTest, MatchesOperatorTerminalsNamedByLexeme) {
+    const Grammar grammar = CFGParser::parseString(
+        "# S = 'id' '=' E\n"
+        "# E = SIGN 'num' | 'num' 'addop' 'num'\n"
+        "# SIGN = '+' | '-'\n");
+    const ParseTable table = buildParseTable(grammar, FirstFollow(grammar));
+    const PredictiveParser parser(table);
+
+    EXPECT_TRUE(parser.drive(std::vector{Token("id", "x"), Token("assign", "="), Token("addop", "-"), Token("num", "5")}).accepted);
+    EXPECT_TRUE(parser.drive(
+        std::vector{Token("id", "x"), Token("assign", "="), Token("num", "1"), Token("addop", "+"), Token("num", "5")}).accepted);
+    // An identifier spelled like a token class must not match that class.
+    EXPECT_FALSE(parser.drive(std::vector{Token("id", "x"), Token("assign", "="), Token("id", "num")}).accepted);
 }
