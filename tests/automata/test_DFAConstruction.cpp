@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "io/RuleParser.h"
+#include "automata/LexerNFAFactory.h"
 #include "automata/DFA.h"
 #include "automata/NFA.h"
 
@@ -185,4 +187,19 @@ TEST(DFAConstruction, ReturnsMissingTransitionForEmptySubset) {
     EXPECT_EQ(dfa.getTable().getNextState(after_a, 'a'), -1);
     EXPECT_FALSE(dfa.accepts("b"));
     EXPECT_TRUE(dfa.accepts("ab"));
+}
+
+TEST(LexerRulesTest, EscapedPunctuationAndRangesOverReservedCharacters) {
+    ParsedRules rules;
+    rules.keywords = {"a\\}"};
+    rules.punctuations = {"\\[", "\\]", "\\("};
+    rules.regular_expressions = {{"op", "#-/"}};
+    const DFA dfa = DFA::fromNFA(LexerNFAFactory::build(rules)).minimize();
+
+    for (const char* accepted : {"a}", "[", "]", "(", ")", "*", "+", "#", "/"}) {
+        EXPECT_TRUE(dfa.accepts(accepted)) << accepted;
+    }
+    for (const char* rejected : {"\\[", "\\]", "a\\}", "\\", "|"}) {
+        EXPECT_FALSE(dfa.accepts(rejected)) << rejected;
+    }
 }

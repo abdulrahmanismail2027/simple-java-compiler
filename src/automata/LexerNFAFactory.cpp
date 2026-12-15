@@ -11,22 +11,18 @@
 
 namespace {
 
-std::string decodePunctuation(const std::string& punctuation) {
+std::string decodeEscapes(const std::string& text) {
     std::string result;
-    result.reserve(punctuation.size());
+    result.reserve(text.size());
 
-    for (std::size_t i = 0; i < punctuation.size(); ++i) {
-        if (punctuation[i] == '\\' && i + 1 < punctuation.size()) {
-            // The rules file uses these escapes to represent
-            // literal parentheses.
-            if (const char next = punctuation[i + 1]; next == '(' || next == ')') {
-                result.push_back(next);
-                ++i;
-                continue;
-            }
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\\' && i + 1 < text.size()) {
+            // A backslash makes the next character literal.
+            result.push_back(text[++i]);
+            continue;
         }
 
-        result.push_back(punctuation[i]);
+        result.push_back(text[i]);
     }
 
     return result;
@@ -42,11 +38,11 @@ NFA LexerNFAFactory::build(const ParsedRules& rules) {
 
     // 1. Keywords: always interpret as literal strings.
     for (const auto& keyword : rules.keywords) {
-        auto ast = RegexParser::parseLiteral(keyword);
+        auto ast = RegexParser::parseLiteral(decodeEscapes(keyword));
 
         tokenNFAs.push_back(
             ThompsonConstructor::construct(
-                *ast, keyword, priority++
+                *ast, decodeEscapes(keyword), priority++
             )
         );
     }
@@ -54,7 +50,7 @@ NFA LexerNFAFactory::build(const ParsedRules& rules) {
     // 2. Punctuation: decode rule-file escapes, then interpret
     //    the result as a literal string.
     for (const auto& punctuation : rules.punctuations) {
-        const std::string literal = decodePunctuation(punctuation);
+        const std::string literal = decodeEscapes(punctuation);
         auto ast = RegexParser::parseLiteral(literal);
 
         tokenNFAs.push_back(

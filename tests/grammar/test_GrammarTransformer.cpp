@@ -429,6 +429,26 @@ TEST(GrammarTransformerTest, RemovesUnreachableNonTerminalsCreatedBySubstitution
     EXPECT_FALSE(transformed.hasNonTerminal(a));
 }
 
+TEST(GrammarTransformerTest, KeepsAndTransformsRulesUnreachableInTheInput) {
+    // Y is never used from S, but it is part of the grammar the user wrote, so its left
+    // recursion must still be eliminated rather than the rule being dropped.
+    const Grammar input = CFGParser::parseString(
+        "# S = 'a' S | 'b' X\n"
+        "# X = Z 'c' | Z 'd'\n"
+        "# Y = Y 'e' | 'f'\n"
+        "# Z = 'q'\n");
+    const Grammar transformed = transformGrammar(input);
+
+    const std::string expected =
+        "# S = 'a' S | 'b' X\n"
+        "# X = Z X'\n"
+        "# Z = 'q'\n"
+        "# Y = 'f' Y'\n"
+        "# Y' = 'e' Y' | \\L\n"
+        "# X' = 'c' | 'd'\n";
+    EXPECT_EQ(formatGrammar(transformed), expected);
+}
+
 TEST(GrammarTransformerTest, RunsLeftRecursionEliminationBeforeLeftFactoring) {
     const Grammar input = CFGParser::parseString(
         "# A = A 'c' | 'a' 'b' | 'a' 'd'\n");
