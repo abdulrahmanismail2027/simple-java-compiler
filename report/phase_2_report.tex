@@ -162,7 +162,7 @@ identifiers into the symbol table, and on an unknown character it reports the er
 
 \subsection{Left-recursion elimination and left factoring (bonus)}\label{sec:bonusalg}
 \begin{itemize}
-\item \textbf{Left recursion.} The non-terminals are ordered $A_1\ldots A_n$. For each $A_i$, every production that starts with an earlier $A_j$ is expanded with $A_j$'s productions; a leading nullable non-terminal that hides recursion is expanded the same way, and ancestor tracking stops endless expansion. Then immediate recursion $A \to A\alpha \mid \beta$ becomes $A \to \beta A'$, $A' \to \alpha A' \mid \varepsilon$. Unreachable non-terminals are removed.
+\item \textbf{Left recursion.} The non-terminals are ordered $A_1\ldots A_n$. For each $A_i$, every production that starts with an earlier $A_j$ is expanded with $A_j$'s productions; a leading nullable non-terminal that hides recursion is expanded the same way, and ancestor tracking stops endless expansion. Then immediate recursion $A \to A\alpha \mid \beta$ becomes $A \to \beta A'$, $A' \to \alpha A' \mid \varepsilon$. Non-terminals that substitution made unreachable are removed; rules that were already unreachable in the input are kept and transformed too.
 \item \textbf{Left factoring.} Alternatives that share a first symbol are grouped, and their longest common prefix $\gamma$ is factored out: $A \to \gamma A'$, where $A'$ gets the remaining suffixes. This repeats until no two alternatives share a first symbol.
 \end{itemize}
 
@@ -783,7 +783,7 @@ generates the same strings (checked for every string up to length 8) and the too
 \end{lstlisting}
 \section{Verification}
 \subsection*{Unit and integration tests}
-\textbf{146 / 146} GoogleTest tests pass, in 13 suites.
+\textbf{147 / 147} GoogleTest tests pass, in 13 suites.
 
 \begin{center}\begin{tabular}{lr}\toprule\textbf{Test suite} & \textbf{Tests}\\\midrule
 \texttt{CFGParserTest} & 8\\
@@ -791,7 +791,7 @@ generates the same strings (checked for every string up to length 8) and the too
 \texttt{DFAMinimization} & 10\\
 \texttt{FirstFollowTest} & 6\\
 \texttt{GrammarTest} & 7\\
-\texttt{GrammarTransformerTest} & 19\\
+\texttt{GrammarTransformerTest} & 20\\
 \texttt{LexerRulesTest} & 1\\
 \texttt{ParseTableBuilderTest} & 6\\
 \texttt{ParseTableTest} & 5\\
@@ -799,7 +799,7 @@ generates the same strings (checked for every string up to length 8) and the too
 \texttt{RegexParserTest} & 21\\
 \texttt{RuleParserTest} & 13\\
 \texttt{ThompsonConstructorTest} & 21\\
-\textbf{Total} & \textbf{146}\\
+\textbf{Total} & \textbf{147}\\
 \bottomrule\end{tabular}\end{center}
 
 \subsection*{Checks against independent implementations}
