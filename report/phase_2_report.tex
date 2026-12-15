@@ -1,0 +1,830 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage{upquote}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{array,longtable,booktabs,tabularx}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{amsmath,amssymb}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{navy}{HTML}{1F3864}
+\definecolor{errred}{HTML}{B42318}
+\definecolor{okgreen}{HTML}{067647}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{errbg}{HTML}{FFF4F2}
+\definecolor{notebg}{HTML}{EEF4FF}
+
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{0.8em}{}[{\color{navy}\titlerule[1pt]}]
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\thesubsection}{0.6em}{}
+\newcommand{\sectionbreak}{\clearpage}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\emergencystretch}{3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\LTpre}{4pt}\setlength{\LTpost}{6pt}
+
+\lstdefinestyle{code}{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=leftline,framerule=2pt,
+  rulecolor=\color{navy},xleftmargin=6pt,framexleftmargin=6pt,breaklines=true,columns=fullflexible,keepspaces=true,
+  upquote=true,escapeinside={(*@}{@*)}}
+\lstdefinestyle{console}{style=code,backgroundcolor=\color{errbg},rulecolor=\color{errred},basicstyle=\ttfamily\footnotesize}
+\lstdefinestyle{deriv}{basicstyle=\ttfamily\scriptsize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{gray!40},
+  numbers=left,numberstyle=\tiny\color{gray},numbersep=6pt,xleftmargin=18pt,breaklines=true,breakindent=24pt,
+  columns=fullflexible,keepspaces=true,upquote=true,
+  moredelim=**[l][\color{errred}\bfseries]{***}}
+
+\newcommand{\note}[1]{\par\noindent\colorbox{notebg}{\parbox{\dimexpr\linewidth-2\fboxsep}{#1}}\par}
+\newcommand{\ok}{\textcolor{okgreen}{\textbf{Done}}}
+
+\begin{document}
+\begin{titlepage}\centering
+\vspace*{2cm}
+{\Large\bfseries\color{navy} ALEXANDRIA UNIVERSITY\par}\vspace{4pt}
+{\large Faculty of Engineering\par}
+Computer and Systems Engineering Department\par
+\vspace{2.2cm}
+Programming Languages and Compilers\par\vspace{10pt}
+{\Huge\bfseries\color{navy} Assignment 2 --- Phase 2\par}\vspace{8pt}
+{\Large\bfseries LL(1) Parser Generator\par}\vspace{10pt}
+{\itshape Combined lexical analyzer and predictive top-down parser, with automatic left-recursion elimination
+and left factoring (bonus) and panic-mode error recovery\par}
+\vspace{2cm}
+{\bfseries Group Members\par}\vspace{4pt}
+\begin{tabular}{clc}\toprule
+\# & Student Name & Student ID\\\midrule
+1 & Abdelrahman Ismail & 22010866\\
+2 & Nour El deen Akram & 22011309\\
+3 & Omar Khaled & 22010962\\
+4 & Yassin Asaad & 22011349\\\bottomrule
+\end{tabular}
+\vfill
+Implementation: C++26 \textperiodcentered{} CMake \textperiodcentered{} GoogleTest\par
+December 2026
+\end{titlepage}
+
+\tableofcontents
+\newpage
+\section{Overview and How to Run}
+The tool reads a context-free grammar, optionally removes left recursion and left factors it (bonus), computes the FIRST and FOLLOW
+sets, builds the LL(1) predictive parsing table, and drives a stack-based top-down parser. The parser calls the Phase~1 lexical
+analyzer to get each next token. For a correct input it writes the leftmost derivation, one sentential form per line. For an
+incorrect input it reports every error, recovers in panic mode, and marks each recovery in the derivation at the step where it happened.
+
+\begin{center}\begin{tikzpicture}[node distance=7mm and 5mm, box/.style={draw=navy,thick,rounded corners=2pt,fill=navy!6,align=center,font=\small,minimum height=10mm,minimum width=20mm},
+  outbox/.style={box,fill=white,dashed}, arr/.style={-{Stealth},thick,navy}]
+\node[box] (cfg) {CFG file};
+\node[box,right=of cfg] (rd) {CFGParser};
+\node[box,right=of rd] (tr) {Left recursion\\+ factoring};
+\node[box,right=of tr] (ff) {FIRST /\\FOLLOW};
+\node[box,right=of ff] (tb) {LL(1) table\\+ synch};
+\node[box,below=12mm of tb] (pp) {Predictive\\parser};
+\node[box,left=20mm of pp] (lx) {Phase 1 lexer\\(minimal DFA)};
+\node[box,left=of lx] (src) {Source\\program};
+\node[outbox,below=of pp] (o2) {Leftmost derivation\\+ marked errors (file)};
+\node[outbox,left=of o2] (o1) {Sets and parsing\\table (console)};
+\draw[arr] (cfg)--(rd); \draw[arr] (rd)--(tr); \draw[arr] (tr)--(ff); \draw[arr] (ff)--(tb); \draw[arr] (tb)--(pp);
+\draw[arr] (src)--(lx); \draw[arr] (lx)--node[above,font=\footnotesize]{next token}(pp); \draw[arr] (pp)--(o2);
+\end{tikzpicture}\end{center}
+
+\subsection*{How to run}
+{\small\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{7.4cm}Y}\toprule
+\textbf{Command} & \textbf{What it does}\\\midrule
+\texttt{parser\_main -{}-transform -{}-input examples/test\_program.java} & Transforms \texttt{examples/java\_cfg.txt}, prints FIRST/FOLLOW and the table, parses the program, writes \texttt{output/derivation.txt}.\\
+\texttt{parser\_main -{}-transform -{}-print-grammar \textless cfg\textgreater} & Also prints the transformed grammar.\\
+\texttt{parser\_main \textless cfg\textgreater} & Uses the grammar as given; if it is not LL(1), prints every conflict and stops.\\
+\texttt{-{}-rules}, \texttt{-{}-output}, \texttt{-{}-write-grammar} & Lexical rules file, derivation file, save the transformed grammar.\\
+\texttt{lexer\_main [rules] [out.cpp]} & Phase~1: prints the minimal DFA table and generates a standalone lexer.\\\bottomrule
+\end{tabularx}}
+
+\subsection*{Requirements checklist}
+{\small\begin{tabularx}{\linewidth}{Y>{\raggedright\arraybackslash}p{3.3cm}c}\toprule
+\textbf{Phase 2 requirement} & \textbf{Shown in} & \textbf{Status}\\\midrule
+LL(1) parser generator; computes FIRST and FOLLOW; builds the predictive table & \S\ref{sec:ff}, \S\ref{sec:table}, \S\ref{sec:grammar} & \ok\\
+Table drives a predictive top-down parser; message if the grammar is not LL(1) & \S\ref{sec:driver}, \S\ref{sec:nonll1} & \ok\\
+Leftmost derivation for a correct input & \S\ref{sec:valid}, \S\ref{sec:pdfgrammar} & \ok\\
+Panic-mode recovery prints the error and resumes; recovery visible in the output & \S\ref{sec:panic}, \S\ref{sec:tests} & \ok\\
+Tested with the given Java subset grammar, modified for predictive parsing & \S\ref{sec:grammar}, \S\ref{sec:pdfgrammar} & \ok\\
+Lexer called by the parser; tested with the Phase~1 program & \S\ref{sec:phase1} & \ok\\
+CFG format: \texttt{LHS ::= RHS}, multi-line rules, quoted terminals, \texttt{\textbackslash L}, \texttt{\textbar}, escapes & \S\ref{sec:cfg}, \S\ref{sec:pdfgrammar} & \ok\\
+Report: data structures, algorithms, minimal DFA table, token stream, assumptions & \S\ref{sec:ds}--\S\ref{sec:tokens}, \S\ref{sec:assume} & \ok\\
+Bonus: automatic left-recursion elimination and left factoring & \S\ref{sec:bonusalg}, \S\ref{sec:bonus} & \ok\\\bottomrule
+\end{tabularx}}
+\section{Data Structures}\label{sec:ds}
+\subsection*{Phase 2: grammar and parser}
+{\small\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash\footnotesize}p{4.3cm}Y}\toprule
+\textbf{Structure} & \textbf{Defined in} & \textbf{Contents and role}\\\midrule
+\texttt{Symbol} & grammar/Symbol.h & Name plus kind: terminal, non-terminal, epsilon \texttt{\textbackslash L} or end of input \texttt{\$}. Ordered and hashable, so it can key maps and sets.\\
+\texttt{Production} & grammar/Production.h & \texttt{lhs $\to$ rhs}, with \texttt{rhs} a \texttt{vector<Symbol>}; an epsilon production has an empty right side.\\
+\texttt{Grammar} & grammar/Grammar.h & Start symbol; non-terminals and terminals in insertion order; \texttt{map<Symbol, vector<Production>{}>}; a generator of fresh names (\texttt{A\textquotesingle{}}, \texttt{A\textquotesingle{}\textquotesingle{}}).\\
+\texttt{FirstFollow} & grammar/FirstFollow.h & \texttt{map<Symbol, set<Symbol>{}>} for FIRST and for FOLLOW, plus \texttt{firstOf(sequence)}.\\
+\texttt{TableEntry} & grammar/ParseTable.h & One cell: \texttt{Error}, \texttt{Synch} or \texttt{Production} (with the production).\\
+\texttt{TableConflict} & grammar/ParseTable.h & Cell coordinates and the two competing productions; all conflicts are collected and reported.\\
+\texttt{ParseTable} & grammar/ParseTable.h & \texttt{map<NonTerminal, map<Terminal, TableEntry>{}>}, the conflict list and a printer.\\
+Parse stack & parser/PredictiveParser.cpp & \texttt{stack<Symbol>}, initialised to \texttt{\$ S}.\\
+Sentential form & parser/PredictiveParser.cpp & \texttt{vector<Symbol>} with a cursor on the leftmost non-terminal; printed after every expansion.\\
+\texttt{ParseError}, \texttt{ParseResult} & parser/PredictiveParser.h & Message, line, column, expected and found symbols; the result holds acceptance, derivation steps, the action trace and all errors.\\
+\texttt{LexedToken} & lexer/Lexer.h & Token class, lexeme and 1-based line/column, returned on demand by \texttt{Lexer::nextLexedToken()}.\\\bottomrule
+\end{tabularx}}
+
+\subsection*{Phase 1: lexical analyzer (used by the parser)}
+{\small\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash\footnotesize}p{4.3cm}Y}\toprule
+\textbf{Structure} & \textbf{Defined in} & \textbf{Contents and role}\\\midrule
+\texttt{ParsedRules} & io/RuleParser.h & Regular definitions (name $\to$ text), regular expressions in file order, keywords, punctuation.\\
+\texttt{RegexNode} & regex/RegexNode.h & Syntax tree of a regular expression: symbol, epsilon, concatenation, alternation, \texttt{*}, \texttt{+}.\\
+\texttt{NFATransition\-Table} & automata/\allowbreak NFATransitionTable.h & \texttt{map<state, map<char, unordered\_set<state>{}>{}>}; epsilon is a reserved character.\\
+\texttt{DFATransition\-Table} & automata/\allowbreak DFATransitionTable.h & \texttt{map<state, map<char, state>{}>}; a missing entry means the dead state.\\
+\texttt{AcceptState} & automata/AcceptState.h & Token class and priority (rule order) of an accepting state; ties go to the lower number.\\
+\texttt{SymbolTable} & core/SymbolTable.h & \texttt{unordered\_set<string>} of identifiers, filled by the lexer.\\\bottomrule
+\end{tabularx}}
+\section{Algorithms and Techniques}
+\subsection{Lexical analyzer generator (Phase 1)}
+Each rule becomes an NFA by Thompson's construction; the NFAs are joined by a new start state with epsilon moves. Subset construction
+gives a DFA (196 states), and partition refinement minimises it to 44 states (\S\ref{sec:dfa}).
+The lexer reads one character at a time and keeps the longest match, breaking ties by rule priority (keywords first). It inserts
+identifiers into the symbol table, and on an unknown character it reports the error and skips the character.
+
+\subsection{Reading the CFG}\label{sec:cfg}
+\begin{itemize}
+\item A rule starts with \texttt{\# LHS = RHS} (the PDF's example file) or \texttt{LHS ::= RHS} (the PDF's format description). A line that starts any other way continues the previous rule.
+\item Terminals are in single quotes; curly quotes copied from the PDF are converted. \texttt{\textbackslash L} is epsilon, \texttt{\textbar} separates alternatives, and a backslash escapes a reserved character inside a terminal.
+\item Names may end in primes (\texttt{E\textquotesingle{}}), so a transformed grammar can be read back in. The first rule's left side is the start symbol.
+\item Malformed input (missing \texttt{=}, empty alternatives, unterminated quotes, the reserved \texttt{\$}) is rejected with the line number.
+\end{itemize}
+
+\subsection{Left-recursion elimination and left factoring (bonus)}\label{sec:bonusalg}
+\begin{itemize}
+\item \textbf{Left recursion.} The non-terminals are ordered $A_1\ldots A_n$. For each $A_i$, every production that starts with an earlier $A_j$ is expanded with $A_j$'s productions; a leading nullable non-terminal that hides recursion is expanded the same way, and ancestor tracking stops endless expansion. Then immediate recursion $A \to A\alpha \mid \beta$ becomes $A \to \beta A'$, $A' \to \alpha A' \mid \varepsilon$. Unreachable non-terminals are removed.
+\item \textbf{Left factoring.} Alternatives that share a first symbol are grouped, and their longest common prefix $\gamma$ is factored out: $A \to \gamma A'$, where $A'$ gets the remaining suffixes. This repeats until no two alternatives share a first symbol.
+\end{itemize}
+
+\subsection{FIRST and FOLLOW sets}\label{sec:ff}
+\begin{itemize}
+\item \textbf{FIRST} is computed by fixpoint iteration. For $A \to X_1\ldots X_k$: add FIRST($X_1$) without $\varepsilon$; continue to $X_{i+1}$ only while $X_1\ldots X_i$ can all derive $\varepsilon$; add $\varepsilon$ if all of them can.
+\item \textbf{FOLLOW} starts with \texttt{\$} in FOLLOW($S$). For every $A \to \alpha B \beta$: add FIRST($\beta$) without $\varepsilon$ to FOLLOW($B$), and if $\beta$ can derive $\varepsilon$, also add FOLLOW($A$). Iterate until nothing changes.
+\end{itemize}
+
+\subsection{LL(1) table and synch entries}\label{sec:table}
+\begin{itemize}
+\item For each $A \to \alpha$: put it in $M[A,t]$ for every terminal $t \in$ FIRST($\alpha$); if $\varepsilon \in$ FIRST($\alpha$), also put it in $M[A,b]$ for every $b \in$ FOLLOW($A$).
+\item If a cell already holds a different production, a conflict is recorded. All conflicts are listed and the grammar is reported as not LL(1).
+\item Every still-empty cell $M[A,b]$ with $b \in$ FOLLOW($A$) becomes \texttt{synch}.
+\end{itemize}
+
+\subsection{Predictive parser and leftmost derivation}\label{sec:driver}
+\begin{itemize}
+\item The stack starts as \texttt{\$ S}. The lookahead is the next token from the lexer, looked up by its token class (\texttt{\$} at end of file). If an operator token's class has no table entry, its lexeme is tried as well, so a grammar that writes \texttt{\textquotesingle{}=\textquotesingle{}} works with a lexer that reports \texttt{assign}.
+\item If a terminal is on top and it matches, it is popped and the next token is read. If a non-terminal $A$ is on top, $M[A, \text{lookahead}]$ gives the production that replaces it.
+\item The current sentential form is kept beside the stack and written after every expansion, one line each. This is the leftmost derivation.
+\item Parsing ends when \texttt{\$} is on top and the input is at \texttt{\$}.
+\end{itemize}
+
+\subsection{Panic-mode error recovery}\label{sec:panic}
+Each error is printed, and it is also written into the derivation file as a line starting with \texttt{***} at the step where it happened.
+Every action either pops the stack or consumes input, so parsing always terminates.
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{6.6cm}Y}\toprule
+\textbf{Situation} & \textbf{Message} & \textbf{Recovery action}\\\midrule
+Terminal on top $\neq$ lookahead & \texttt{missing \textquotesingle{}t\textquotesingle{}, inserted (found \textquotesingle{}a\textquotesingle{})} & Pop $t$ (as if inserted); keep the lookahead.\\
+$M[A,a]$ = synch & \texttt{unexpected \textquotesingle{}a\textquotesingle{} while expanding A (synch) - popping A} & Pop $A$; keep the lookahead.\\
+$M[A,a]$ empty, $a \neq$ \texttt{\$} & \texttt{illegal \textquotesingle{}a\textquotesingle{} (lexeme \textquotesingle{}x\textquotesingle{}) while expanding A - discarded} & Skip the token; keep $A$.\\
+$M[A,\$]$ empty & \texttt{unexpected end of input \textquotesingle{}\$\textquotesingle{} while expanding A - popping A} & Pop $A$ (the end of input cannot be skipped).\\
+\texttt{\$} on top, input remains & \texttt{unexpected trailing token \textquotesingle{}a\textquotesingle{} - discarded} & Skip tokens until the end of input.\\\bottomrule
+\end{tabularx}
+\section{Minimal DFA Transition Table}\label{sec:dfa}
+\texttt{lexer\_main} on \texttt{examples/lexical\_rules.txt} gives \textbf{196} DFA states before minimisation and
+\textbf{44} after. State 0 is the start state. Characters with the same destination are grouped (for example
+\texttt{[0-9]}$\to$7), and a missing character leads to the dead state. The priority is the rule's position: keywords 0--5,
+punctuation 6--11, then the regular expressions in file order.
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash\footnotesize}p{10.2cm}}
+\rowcolor{navy} \textbf{\color{white}State} & \textbf{\color{white}Accepts (class, priority)} & \textbf{\color{white}Transitions} \\
+\endfirsthead
+\rowcolor{navy} \textbf{\color{white}State} & \textbf{\color{white}Accepts (class, priority)} & \textbf{\color{white}Transitions} \\
+\endhead
+0 \textit{(start)} & --- & \texttt{!}$\to$1; \texttt{(}$\to$2; \texttt{)}$\to$3; \texttt{[*, /]}$\to$4; \texttt{[+, -{}]}$\to$5; \texttt{,}$\to$6; \texttt{[0-{}9]}$\to$7; \texttt{;}$\to$8; \texttt{[\textless{}, \textgreater{}]}$\to$9; \texttt{=}$\to$10; \texttt{[A-{}Z, a, c, d, g, h, j-{}v, x-{}z]}$\to$11; \texttt{b}$\to$12; \texttt{e}$\to$13; \texttt{f}$\to$14; \texttt{i}$\to$15; \texttt{w}$\to$16; \texttt{\{}$\to$17; \texttt{\}}$\to$18 \\ \hline
+1 & --- & \texttt{=}$\to$19 \\ \hline
+2 & ( (priority 8) & --- \\ \hline
+3 & ) (priority 9) & --- \\ \hline
+4 & mulop (priority 17) & --- \\ \hline
+5 & addop (priority 16) & --- \\ \hline
+6 & , (priority 7) & --- \\ \hline
+7 & num (priority 13) & \texttt{.}$\to$20; \texttt{[0-{}9]}$\to$7; \texttt{E}$\to$21 \\ \hline
+8 & ; (priority 6) & --- \\ \hline
+9 & relop (priority 14) & \texttt{=}$\to$19 \\ \hline
+10 & assign (priority 15) & \texttt{=}$\to$19 \\ \hline
+11 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+12 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}n, p-{}z]}$\to$11; \texttt{o}$\to$22 \\ \hline
+13 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}k, m-{}z]}$\to$11; \texttt{l}$\to$23 \\ \hline
+14 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}k, m-{}z]}$\to$11; \texttt{l}$\to$24 \\ \hline
+15 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}e, g-{}m, o-{}z]}$\to$11; \texttt{f}$\to$25; \texttt{n}$\to$26 \\ \hline
+16 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}g, i-{}z]}$\to$11; \texttt{h}$\to$27 \\ \hline
+17 & \{ (priority 10) & --- \\ \hline
+18 & \} (priority 11) & --- \\ \hline
+19 & relop (priority 14) & --- \\ \hline
+20 & --- & \texttt{[0-{}9]}$\to$28 \\ \hline
+21 & --- & \texttt{[0-{}9]}$\to$29 \\ \hline
+22 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}n, p-{}z]}$\to$11; \texttt{o}$\to$30 \\ \hline
+23 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}r, t-{}z]}$\to$11; \texttt{s}$\to$31 \\ \hline
+24 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}n, p-{}z]}$\to$11; \texttt{o}$\to$32 \\ \hline
+25 & if (priority 3) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+26 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}s, u-{}z]}$\to$11; \texttt{t}$\to$33 \\ \hline
+27 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}h, j-{}z]}$\to$11; \texttt{i}$\to$34 \\ \hline
+28 & num (priority 13) & \texttt{[0-{}9]}$\to$28; \texttt{E}$\to$21 \\ \hline
+29 & num (priority 13) & \texttt{[0-{}9]}$\to$29 \\ \hline
+30 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}k, m-{}z]}$\to$11; \texttt{l}$\to$35 \\ \hline
+31 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}d, f-{}z]}$\to$11; \texttt{e}$\to$36 \\ \hline
+32 & id (priority 12) & \texttt{[0-{}9, A-{}Z, b-{}z]}$\to$11; \texttt{a}$\to$37 \\ \hline
+33 & int (priority 1) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+34 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}k, m-{}z]}$\to$11; \texttt{l}$\to$38 \\ \hline
+35 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}d, f-{}z]}$\to$11; \texttt{e}$\to$39 \\ \hline
+36 & else (priority 4) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+37 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}s, u-{}z]}$\to$11; \texttt{t}$\to$40 \\ \hline
+38 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}d, f-{}z]}$\to$11; \texttt{e}$\to$41 \\ \hline
+39 & id (priority 12) & \texttt{[0-{}9, A-{}Z, b-{}z]}$\to$11; \texttt{a}$\to$42 \\ \hline
+40 & float (priority 2) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+41 & while (priority 5) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+42 & id (priority 12) & \texttt{[0-{}9, A-{}Z, a-{}m, o-{}z]}$\to$11; \texttt{n}$\to$43 \\ \hline
+43 & boolean (priority 0) & \texttt{[0-{}9, A-{}Z, a-{}z]}$\to$11 \\ \hline
+\end{longtable}
+\section{Token Stream for the Example Test Program}\label{sec:tokens}
+Input (\texttt{examples/test\_program.java}, from the Phase~1 statement):
+\begin{lstlisting}[style=code]
+int sum , count , pass , mnt; while (pass !=10)
+{
+pass = pass + 1 ;
+}
+\end{lstlisting}
+
+{\small\noindent\begin{minipage}[t]{0.49\textwidth}
+\begin{tabular}[t]{rlll}\toprule
+\# & \textbf{Class} & \textbf{Lexeme} & \textbf{Symbol table}\\\midrule
+1 & \texttt{int} & \texttt{int} & ---\\
+2 & \texttt{id} & \texttt{sum} & inserted\\
+3 & \texttt{,} & \texttt{,} & ---\\
+4 & \texttt{id} & \texttt{count} & inserted\\
+5 & \texttt{,} & \texttt{,} & ---\\
+6 & \texttt{id} & \texttt{pass} & inserted\\
+7 & \texttt{,} & \texttt{,} & ---\\
+8 & \texttt{id} & \texttt{mnt} & inserted\\
+9 & \texttt{;} & \texttt{;} & ---\\
+10 & \texttt{while} & \texttt{while} & ---\\
+11 & \texttt{(} & \texttt{(} & ---\\
+12 & \texttt{id} & \texttt{pass} & already present\\
+\bottomrule\end{tabular}\end{minipage}\hfill\begin{minipage}[t]{0.49\textwidth}
+\begin{tabular}[t]{rlll}\toprule
+\# & \textbf{Class} & \textbf{Lexeme} & \textbf{Symbol table}\\\midrule
+13 & \texttt{relop} & \texttt{!=} & ---\\
+14 & \texttt{num} & \texttt{10} & ---\\
+15 & \texttt{)} & \texttt{)} & ---\\
+16 & \texttt{\{} & \texttt{\{} & ---\\
+17 & \texttt{id} & \texttt{pass} & already present\\
+18 & \texttt{assign} & \texttt{=} & ---\\
+19 & \texttt{id} & \texttt{pass} & already present\\
+20 & \texttt{addop} & \texttt{+} & ---\\
+21 & \texttt{num} & \texttt{1} & ---\\
+22 & \texttt{;} & \texttt{;} & ---\\
+23 & \texttt{\}} & \texttt{\}} & ---\\
+\bottomrule\end{tabular}\end{minipage}}
+
+\medskip
+\textbf{23 tokens}, no lexical errors. Final symbol table: \texttt{\{ sum, count, pass, mnt \}}.
+\section{Grammar, FIRST/FOLLOW Sets and Parsing Table}\label{sec:grammar}
+\subsection{Given grammar and our input file}
+Our input file \texttt{examples/java\_cfg.txt} is the PDF's example grammar with two terminals renamed to the token classes that the
+Phase~1 lexer produces: \texttt{\textquotesingle{}=\textquotesingle{}} $\to$ \texttt{\textquotesingle{}assign\textquotesingle{}}, and \texttt{SIGN = \textquotesingle{}+\textquotesingle{} | \textquotesingle{}-\textquotesingle{}} $\to$ \texttt{SIGN = \textquotesingle{}addop\textquotesingle{}}.
+The PDF's file exactly as printed also works (\S\ref{sec:pdfgrammar}).
+\begin{lstlisting}[style=code]
+# METHOD_BODY = STATEMENT_LIST
+# STATEMENT_LIST = STATEMENT | STATEMENT_LIST STATEMENT
+# STATEMENT = DECLARATION
+            | IF
+            | WHILE
+            | ASSIGNMENT
+# DECLARATION = PRIMITIVE_TYPE 'id' ';'
+# PRIMITIVE_TYPE = 'int' | 'float'
+# IF = 'if' '(' EXPRESSION ')' '{' STATEMENT '}' 'else' '{' STATEMENT '}'
+# WHILE = 'while' '(' EXPRESSION ')' '{' STATEMENT '}'
+# ASSIGNMENT = 'id' 'assign' EXPRESSION ';'
+# EXPRESSION = SIMPLE_EXPRESSION
+             | SIMPLE_EXPRESSION 'relop' SIMPLE_EXPRESSION
+# SIMPLE_EXPRESSION = TERM | SIGN TERM | SIMPLE_EXPRESSION 'addop' TERM
+# TERM = FACTOR | TERM 'mulop' FACTOR
+# FACTOR = 'id' | 'num' | '(' EXPRESSION ')'
+# SIGN = 'addop'
+\end{lstlisting}
+
+\subsection{Transformed LL(1) grammar}
+Direct left recursion is removed from \texttt{STATEMENT\_LIST}, \texttt{SIMPLE\_EXPRESSION} and \texttt{TERM}, and \texttt{EXPRESSION} is
+left factored. The result has \textbf{17 non-terminals and 0 conflicts}.
+\begin{lstlisting}[style=code]
+# METHOD_BODY = STATEMENT_LIST
+# STATEMENT_LIST = STATEMENT STATEMENT_LIST'
+# STATEMENT = DECLARATION | IF | WHILE | ASSIGNMENT
+# DECLARATION = PRIMITIVE_TYPE 'id' ';'
+# IF = 'if' '(' EXPRESSION ')' '{' STATEMENT '}' 'else' '{' STATEMENT '}'
+# WHILE = 'while' '(' EXPRESSION ')' '{' STATEMENT '}'
+# ASSIGNMENT = 'id' 'assign' EXPRESSION ';'
+# PRIMITIVE_TYPE = 'int' | 'float'
+# EXPRESSION = SIMPLE_EXPRESSION EXPRESSION'
+# SIMPLE_EXPRESSION = TERM SIMPLE_EXPRESSION' | SIGN TERM SIMPLE_EXPRESSION'
+# TERM = FACTOR TERM'
+# SIGN = 'addop'
+# FACTOR = 'id' | 'num' | '(' EXPRESSION ')'
+# STATEMENT_LIST' = STATEMENT STATEMENT_LIST' | \L
+# SIMPLE_EXPRESSION' = 'addop' TERM SIMPLE_EXPRESSION' | \L
+# TERM' = 'mulop' FACTOR TERM' | \L
+# EXPRESSION' = \L | 'relop' SIMPLE_EXPRESSION
+\end{lstlisting}
+
+\clearpage
+\subsection{FIRST and FOLLOW sets}
+\begin{longtable}{>{\raggedright\arraybackslash\small}p{3.6cm}>{\raggedright\arraybackslash\footnotesize}p{5.6cm}>{\raggedright\arraybackslash\footnotesize}p{6.1cm}}
+\rowcolor{navy} \textbf{\color{white}Non-terminal} & \textbf{\color{white}FIRST} & \textbf{\color{white}FOLLOW} \\
+\endfirsthead
+\rowcolor{navy} \textbf{\color{white}Non-terminal} & \textbf{\color{white}FIRST} & \textbf{\color{white}FOLLOW} \\
+\endhead
+\texttt{METHOD\_BODY} & \texttt{\{ float, id, if, int, while \}} & \texttt{\{ \$ \}} \\ \hline
+\texttt{STATEMENT\_LIST} & \texttt{\{ float, id, if, int, while \}} & \texttt{\{ \$ \}} \\ \hline
+\texttt{STATEMENT} & \texttt{\{ float, id, if, int, while \}} & \texttt{\{ \$, float, id, if, int, while, \} \}} \\ \hline
+\texttt{DECLARATION} & \texttt{\{ float, int \}} & \texttt{\{ \$, float, id, if, int, while, \} \}} \\ \hline
+\texttt{IF} & \texttt{\{ if \}} & \texttt{\{ \$, float, id, if, int, while, \} \}} \\ \hline
+\texttt{WHILE} & \texttt{\{ while \}} & \texttt{\{ \$, float, id, if, int, while, \} \}} \\ \hline
+\texttt{ASSIGNMENT} & \texttt{\{ id \}} & \texttt{\{ \$, float, id, if, int, while, \} \}} \\ \hline
+\texttt{PRIMITIVE\_TYPE} & \texttt{\{ float, int \}} & \texttt{\{ id \}} \\ \hline
+\texttt{EXPRESSION} & \texttt{\{ (, addop, id, num \}} & \texttt{\{ ), ; \}} \\ \hline
+\texttt{SIMPLE\_EXPRESSION} & \texttt{\{ (, addop, id, num \}} & \texttt{\{ ), ;, relop \}} \\ \hline
+\texttt{TERM} & \texttt{\{ (, id, num \}} & \texttt{\{ ), ;, addop, relop \}} \\ \hline
+\texttt{SIGN} & \texttt{\{ addop \}} & \texttt{\{ (, id, num \}} \\ \hline
+\texttt{FACTOR} & \texttt{\{ (, id, num \}} & \texttt{\{ ), ;, addop, mulop, relop \}} \\ \hline
+\texttt{STATEMENT\_LIST\textquotesingle{}} & \texttt{\{ \textbackslash{}L, float, id, if, int, while \}} & \texttt{\{ \$ \}} \\ \hline
+\texttt{SIMPLE\_EXPRESSION\textquotesingle{}} & \texttt{\{ \textbackslash{}L, addop \}} & \texttt{\{ ), ;, relop \}} \\ \hline
+\texttt{TERM\textquotesingle{}} & \texttt{\{ \textbackslash{}L, mulop \}} & \texttt{\{ ), ;, addop, relop \}} \\ \hline
+\texttt{EXPRESSION\textquotesingle{}} & \texttt{\{ \textbackslash{}L, relop \}} & \texttt{\{ ), ; \}} \\ \hline
+\end{longtable}
+\subsection{Predictive parsing table}
+Each row lists the productions in $M[A,a]$ with the terminals that select them, and the \texttt{synch} terminals; every other cell is an
+error entry. The table has 55 production cells, 45 synch cells and \textbf{0 conflicts}.
+\texttt{parser\_main} also prints it as a full grid.
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{8.3cm}>{\raggedright\arraybackslash}p{3.3cm}}
+\rowcolor{navy} \textbf{\color{white}Non-terminal} & \textbf{\color{white}Production \small(on lookahead)} & \textbf{\color{white}synch} \\
+\endfirsthead
+\rowcolor{navy} \textbf{\color{white}Non-terminal} & \textbf{\color{white}Production \small(on lookahead)} & \textbf{\color{white}synch} \\
+\endhead
+\texttt{METHOD\_BODY} & \texttt{STATEMENT\_LIST} {\small\color{gray} on id, int, float, if, while} & \$ \\ \hline
+\texttt{STATEMENT\_LIST} & \texttt{STATEMENT STATEMENT\_LIST\textquotesingle{}} {\small\color{gray} on id, int, float, if, while} & \$ \\ \hline
+\texttt{STATEMENT} & \texttt{ASSIGNMENT} {\small\color{gray} on id} \newline \texttt{DECLARATION} {\small\color{gray} on int, float} \newline \texttt{IF} {\small\color{gray} on if} \newline \texttt{WHILE} {\small\color{gray} on while} & \}, \$ \\ \hline
+\texttt{DECLARATION} & \texttt{PRIMITIVE\_TYPE \textquotesingle{}id\textquotesingle{} \textquotesingle{};\textquotesingle{}} {\small\color{gray} on int, float} & id, if, \}, while, \$ \\ \hline
+\texttt{IF} & \texttt{\textquotesingle{}if\textquotesingle{} \textquotesingle{}(\textquotesingle{} EXPRESSION \textquotesingle{})\textquotesingle{} \textquotesingle{}\{\textquotesingle{} STATEMENT \textquotesingle{}\}\textquotesingle{} \textquotesingle{}else\textquotesingle{} \textquotesingle{}\{\textquotesingle{} STATEMENT \textquotesingle{}\}\textquotesingle{}} {\small\color{gray} on if} & id, int, float, \}, while, \$ \\ \hline
+\texttt{WHILE} & \texttt{\textquotesingle{}while\textquotesingle{} \textquotesingle{}(\textquotesingle{} EXPRESSION \textquotesingle{})\textquotesingle{} \textquotesingle{}\{\textquotesingle{} STATEMENT \textquotesingle{}\}\textquotesingle{}} {\small\color{gray} on while} & id, int, float, if, \}, \$ \\ \hline
+\texttt{ASSIGNMENT} & \texttt{\textquotesingle{}id\textquotesingle{} \textquotesingle{}assign\textquotesingle{} EXPRESSION \textquotesingle{};\textquotesingle{}} {\small\color{gray} on id} & int, float, if, \}, while, \$ \\ \hline
+\texttt{PRIMITIVE\_TYPE} & \texttt{\textquotesingle{}int\textquotesingle{}} {\small\color{gray} on int} \newline \texttt{\textquotesingle{}float\textquotesingle{}} {\small\color{gray} on float} & id \\ \hline
+\texttt{EXPRESSION} & \texttt{SIMPLE\_EXPRESSION EXPRESSION\textquotesingle{}} {\small\color{gray} on id, (, addop, num} & ;, ) \\ \hline
+\texttt{SIMPLE\_EXPRESSION} & \texttt{TERM SIMPLE\_EXPRESSION\textquotesingle{}} {\small\color{gray} on id, (, num} \newline \texttt{SIGN TERM SIMPLE\_EXPRESSION\textquotesingle{}} {\small\color{gray} on addop} & ;, ), relop \\ \hline
+\texttt{TERM} & \texttt{FACTOR TERM\textquotesingle{}} {\small\color{gray} on id, (, num} & ;, ), addop, relop \\ \hline
+\texttt{SIGN} & \texttt{\textquotesingle{}addop\textquotesingle{}} {\small\color{gray} on addop} & id, (, num \\ \hline
+\texttt{FACTOR} & \texttt{\textquotesingle{}id\textquotesingle{}} {\small\color{gray} on id} \newline \texttt{\textquotesingle{}(\textquotesingle{} EXPRESSION \textquotesingle{})\textquotesingle{}} {\small\color{gray} on (} \newline \texttt{\textquotesingle{}num\textquotesingle{}} {\small\color{gray} on num} & ;, ), addop, mulop, relop \\ \hline
+\texttt{STATEMENT\_LIST\textquotesingle{}} & \texttt{STATEMENT STATEMENT\_LIST\textquotesingle{}} {\small\color{gray} on id, int, float, if, while} \newline \texttt{\textbackslash{}L} {\small\color{gray} on \$} & --- \\ \hline
+\texttt{SIMPLE\_EXPRESSION\textquotesingle{}} & \texttt{\textbackslash{}L} {\small\color{gray} on ;, ), relop} \newline \texttt{\textquotesingle{}addop\textquotesingle{} TERM SIMPLE\_EXPRESSION\textquotesingle{}} {\small\color{gray} on addop} & --- \\ \hline
+\texttt{TERM\textquotesingle{}} & \texttt{\textbackslash{}L} {\small\color{gray} on ;, ), addop, relop} \newline \texttt{\textquotesingle{}mulop\textquotesingle{} FACTOR TERM\textquotesingle{}} {\small\color{gray} on mulop} & --- \\ \hline
+\texttt{EXPRESSION\textquotesingle{}} & \texttt{\textbackslash{}L} {\small\color{gray} on ;, )} \newline \texttt{\textquotesingle{}relop\textquotesingle{} SIMPLE\_EXPRESSION} {\small\color{gray} on relop} & --- \\ \hline
+\end{longtable}
+\section{Test Cases and Results}\label{sec:tests}
+All runs use \texttt{parser\_main -{}-transform examples/java\_cfg.txt -{}-input <program>}. Lines in \textcolor{errred}{\textbf{red}} are the
+\texttt{***} error lines that the parser writes into the derivation file at the step where each recovery happened.
+
+\subsection{Test program from the problem statement}\label{sec:pdfprog}
+This is the program from page~3 of the Phase~2 statement, exactly as given:
+\begin{lstlisting}[style=code]
+int x;
+x = 5;
+if (x > 2)
+{
+    x = 0;
+}
+\end{lstlisting}
+
+\note{The grammar requires every \texttt{if} to have an \texttt{else} block
+(\texttt{IF = \textquotesingle{}if\textquotesingle{} \textquotesingle{}(\textquotesingle{} EXPRESSION \textquotesingle{})\textquotesingle{} \textquotesingle{}\{\textquotesingle{} STATEMENT \textquotesingle{}\}\textquotesingle{} \textquotesingle{}else\textquotesingle{} \textquotesingle{}\{\textquotesingle{} STATEMENT \textquotesingle{}\}\textquotesingle{}}), and this program has none. The parser reports
+4 errors, all at the end of the input, recovers, and completes the derivation. Up to the \texttt{if}
+statement the derivation is the same as for a correct program.}
+
+\textbf{Console:}
+\begin{lstlisting}[style=console]
+Syntax error (line 6, col 2): missing 'else', inserted (found '$')
+Syntax error (line 6, col 2): missing '{', inserted (found '$')
+Syntax error (line 6, col 2): unexpected '$' while expanding STATEMENT (synch) - popping STATEMENT
+Syntax error (line 6, col 2): missing '}', inserted (found '$')
+Parsing completed with 0 lexical error(s) and 4 syntax error(s).
+\end{lstlisting}
+
+\textbf{Derivation file} (42 sentential forms, 4 error lines):
+\begin{lstlisting}[style=deriv]
+METHOD_BODY
+STATEMENT_LIST
+STATEMENT STATEMENT_LIST'
+DECLARATION STATEMENT_LIST'
+PRIMITIVE_TYPE id ; STATEMENT_LIST'
+int id ; STATEMENT_LIST'
+int id ; STATEMENT STATEMENT_LIST'
+int id ; ASSIGNMENT STATEMENT_LIST'
+int id ; id assign EXPRESSION ; STATEMENT_LIST'
+int id ; id assign SIMPLE_EXPRESSION EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign TERM SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num ; STATEMENT_LIST'
+int id ; id assign num ; STATEMENT STATEMENT_LIST'
+int id ; id assign num ; IF STATEMENT_LIST'
+int id ; id assign num ; if ( EXPRESSION ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( SIMPLE_EXPRESSION EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( TERM SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id TERM' SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop SIMPLE_EXPRESSION ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop TERM SIMPLE_EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop FACTOR TERM' SIMPLE_EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num TERM' SIMPLE_EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num SIMPLE_EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { ASSIGNMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign EXPRESSION ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign SIMPLE_EXPRESSION EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign TERM SIMPLE_EXPRESSION' EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num SIMPLE_EXPRESSION' EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num EXPRESSION' ; } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { STATEMENT } STATEMENT_LIST'
+*** Syntax error (line 6, col 2): missing 'else', inserted (found '$')
+*** Syntax error (line 6, col 2): missing '{', inserted (found '$')
+*** Syntax error (line 6, col 2): unexpected '$' while expanding STATEMENT (synch) - popping STATEMENT
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { } STATEMENT_LIST'
+*** Syntax error (line 6, col 2): missing '}', inserted (found '$')
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { }
+\end{lstlisting}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.2cm}Y>{\raggedright\arraybackslash}p{4.6cm}}\toprule
+\textbf{Error} & \textbf{Why} & \textbf{Recovery}\\\midrule
+missing \texttt{\textquotesingle{}else\textquotesingle{}} & After \texttt{\}} the grammar expects \texttt{else}, but the input has ended. & Pop \texttt{else} (treat it as inserted).\\
+missing \texttt{\textquotesingle{}\{\textquotesingle{}} & The next expected terminal; still at the end of input. & Pop \texttt{\{}.\\
+synch on \texttt{STATEMENT} & \texttt{\$} $\in$ FOLLOW(STATEMENT), so $M[\text{STATEMENT},\$]$ = synch. & Pop \texttt{STATEMENT}.\\
+missing \texttt{\textquotesingle{}\}\textquotesingle{}} & The closing brace is expected. & Pop \texttt{\}}; then \texttt{STATEMENT\_LIST\textquotesingle{}} $\to \varepsilon$ ends the parse.\\\bottomrule
+\end{tabularx}
+
+\subsection{Phase 1 test program}\label{sec:phase1}
+The program from \S\ref{sec:tokens}. The grammar allows only one identifier per declaration
+(\texttt{DECLARATION = PRIMITIVE\_TYPE \textquotesingle{}id\textquotesingle{} \textquotesingle{};\textquotesingle{}}), so the comma list on line~1 causes errors. The parser recovers and parses the whole
+\texttt{while} loop correctly.
+
+\textbf{Console:}
+\begin{lstlisting}[style=console]
+Syntax error (line 1, col 9): missing ';', inserted (found ',')
+Syntax error (line 1, col 9): illegal ',' (lexeme ',') while expanding STATEMENT_LIST' - discarded
+Syntax error (line 1, col 17): missing 'assign', inserted (found ',')
+Syntax error (line 1, col 17): illegal ',' (lexeme ',') while expanding EXPRESSION - discarded
+Syntax error (line 1, col 24): illegal ',' (lexeme ',') while expanding TERM' - discarded
+Syntax error (line 1, col 26): illegal 'id' (lexeme 'mnt') while expanding TERM' - discarded
+Parsing completed with 0 lexical error(s) and 6 syntax error(s).
+\end{lstlisting}
+
+\textbf{Derivation file} (45 sentential forms, 6 error lines):
+\begin{lstlisting}[style=deriv]
+METHOD_BODY
+STATEMENT_LIST
+STATEMENT STATEMENT_LIST'
+DECLARATION STATEMENT_LIST'
+PRIMITIVE_TYPE id ; STATEMENT_LIST'
+int id ; STATEMENT_LIST'
+*** Syntax error (line 1, col 9): missing ';', inserted (found ',')
+*** Syntax error (line 1, col 9): illegal ',' (lexeme ',') while expanding STATEMENT_LIST' - discarded
+int id ; STATEMENT STATEMENT_LIST'
+int id ; ASSIGNMENT STATEMENT_LIST'
+int id ; id assign EXPRESSION ; STATEMENT_LIST'
+*** Syntax error (line 1, col 17): missing 'assign', inserted (found ',')
+*** Syntax error (line 1, col 17): illegal ',' (lexeme ',') while expanding EXPRESSION - discarded
+int id ; id assign SIMPLE_EXPRESSION EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign TERM SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign id TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+*** Syntax error (line 1, col 24): illegal ',' (lexeme ',') while expanding TERM' - discarded
+*** Syntax error (line 1, col 26): illegal 'id' (lexeme 'mnt') while expanding TERM' - discarded
+int id ; id assign id SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign id EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign id ; STATEMENT_LIST'
+int id ; id assign id ; STATEMENT STATEMENT_LIST'
+int id ; id assign id ; WHILE STATEMENT_LIST'
+int id ; id assign id ; while ( EXPRESSION ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( SIMPLE_EXPRESSION EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( TERM SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id TERM' SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop SIMPLE_EXPRESSION ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop TERM SIMPLE_EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop FACTOR TERM' SIMPLE_EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num TERM' SIMPLE_EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num SIMPLE_EXPRESSION' ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { STATEMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { ASSIGNMENT } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign EXPRESSION ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign SIMPLE_EXPRESSION EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign TERM SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop TERM SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop num SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop num EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop num ; } STATEMENT_LIST'
+int id ; id assign id ; while ( id relop num ) { id assign id addop num ; }
+\end{lstlisting}
+
+\subsection{Complete valid program}\label{sec:valid}
+\texttt{examples/valid\_program.java} uses a declaration, assignments, an \texttt{if-else}, a \texttt{while}, and relational and arithmetic operators:
+\begin{lstlisting}[style=code]
+int x;
+x = 5;
+if (x > 2)
+{
+    x = 0;
+}
+else
+{
+    x = x + 1;
+}
+while (x != 10)
+{
+    x = x * 2;
+}
+\end{lstlisting}
+
+\textbf{Console:} \texttt{Parsing succeeded with no errors.} (exit code 0). The derivation has 80
+sentential forms and no error lines; its last line is the program's token sequence.
+\begin{lstlisting}[style=deriv]
+METHOD_BODY
+STATEMENT_LIST
+STATEMENT STATEMENT_LIST'
+DECLARATION STATEMENT_LIST'
+PRIMITIVE_TYPE id ; STATEMENT_LIST'
+int id ; STATEMENT_LIST'
+int id ; STATEMENT STATEMENT_LIST'
+int id ; ASSIGNMENT STATEMENT_LIST'
+int id ; id assign EXPRESSION ; STATEMENT_LIST'
+int id ; id assign SIMPLE_EXPRESSION EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign TERM SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign num ; STATEMENT_LIST'
+int id ; id assign num ; STATEMENT STATEMENT_LIST'
+int id ; id assign num ; IF STATEMENT_LIST'
+int id ; id assign num ; if ( EXPRESSION ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( SIMPLE_EXPRESSION EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( TERM SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+int id ; id assign num ; if ( FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ) { STATEMENT } else { STATEMENT } STATEMENT_LIST'
+\end{lstlisting}
+\centerline{\small\itshape $\vdots$\ lines omitted for space (the full file is produced by \texttt{parser\_main})}
+\begin{lstlisting}[style=deriv,firstnumber=75]
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop num SIMPLE_EXPRESSION' EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop num EXPRESSION' ; } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop num ; } STATEMENT_LIST'
+int id ; id assign num ; if ( id relop num ) { id assign num ; } else { id assign id addop num ; } while ( id relop num ) { id assign id mulop num ; }
+\end{lstlisting}
+
+\subsection{Deliberate syntax errors}
+\begin{lstlisting}[style=code]
+int x
+x = + * 5;
+while (x != 10)
+{
+    x = x + 1;
+}
+\end{lstlisting}
+
+Line~1 is missing \texttt{;}, and line~2 has \texttt{*} where an operand is expected.
+
+\textbf{Console:}
+\begin{lstlisting}[style=console]
+Syntax error (line 2, col 1): missing ';', inserted (found 'id')
+Syntax error (line 2, col 7): illegal 'mulop' (lexeme '*') while expanding TERM - discarded
+Parsing completed with 0 lexical error(s) and 2 syntax error(s).
+\end{lstlisting}
+
+\textbf{Derivation file} (beginning, with both errors, and the final line):
+\begin{lstlisting}[style=deriv]
+METHOD_BODY
+STATEMENT_LIST
+STATEMENT STATEMENT_LIST'
+DECLARATION STATEMENT_LIST'
+PRIMITIVE_TYPE id ; STATEMENT_LIST'
+int id ; STATEMENT_LIST'
+*** Syntax error (line 2, col 1): missing ';', inserted (found 'id')
+int id ; STATEMENT STATEMENT_LIST'
+int id ; ASSIGNMENT STATEMENT_LIST'
+int id ; id assign EXPRESSION ; STATEMENT_LIST'
+int id ; id assign SIMPLE_EXPRESSION EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign SIGN TERM SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign addop TERM SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+*** Syntax error (line 2, col 7): illegal 'mulop' (lexeme '*') while expanding TERM - discarded
+int id ; id assign addop FACTOR TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+int id ; id assign addop num TERM' SIMPLE_EXPRESSION' EXPRESSION' ; STATEMENT_LIST'
+\end{lstlisting}
+\centerline{\small\itshape $\vdots$\ lines omitted for space (the full file is produced by \texttt{parser\_main})}
+\begin{lstlisting}[style=deriv,firstnumber=48]
+int id ; id assign addop num ; while ( id relop num ) { id assign id addop num ; }
+\end{lstlisting}
+
+\subsection{The PDF grammar exactly as printed}\label{sec:pdfgrammar}
+The grammar copied from page~3 of the statement, with its curly quotes, \texttt{\textquotesingle{}=\textquotesingle{}} for assignment and \texttt{SIGN = \textquotesingle{}+\textquotesingle{} | \textquotesingle{}-\textquotesingle{}},
+is accepted unchanged:
+\begin{lstlisting}[style=code]
+# METHOD_BODY = STATEMENT_LIST
+# STATEMENT_LIST = STATEMENT | STATEMENT_LIST STATEMENT
+# STATEMENT = DECLARATION
+| IF
+| WHILE
+| ASSIGNMENT
+# DECLARATION = PRIMITIVE_TYPE (*@\textquoteleft@*)id(*@\textquoteright@*) (*@\textquoteleft@*);(*@\textquoteright@*)
+# PRIMITIVE_TYPE = (*@\textquoteleft@*)int(*@\textquoteright@*) | (*@\textquoteleft@*)float(*@\textquoteright@*)
+# IF = (*@\textquoteleft@*)if(*@\textquoteright@*) (*@\textquoteleft@*)((*@\textquoteleft@*) EXPRESSION (*@\textquoteleft@*))(*@\textquoteright@*) (*@\textquoteleft@*){(*@\textquoteleft@*) STATEMENT (*@\textquoteright@*)}(*@\textquoteright@*) (*@\textquoteleft@*)else(*@\textquoteright@*) (*@\textquoteleft@*){(*@\textquoteright@*) STATEMENT (*@\textquoteleft@*)}(*@\textquoteright@*)
+# WHILE = (*@\textquoteleft@*)while(*@\textquoteright@*) (*@\textquoteleft@*)((*@\textquoteleft@*) EXPRESSION (*@\textquoteleft@*))(*@\textquoteright@*) (*@\textquoteleft@*){(*@\textquoteleft@*) STATEMENT (*@\textquoteleft@*)}(*@\textquoteright@*)
+# ASSIGNMENT = (*@\textquoteleft@*)id(*@\textquoteright@*) (*@\textquoteleft@*)=(*@\textquoteright@*) EXPRESSION (*@\textquoteleft@*);(*@\textquoteright@*)
+# EXPRESSION = SIMPLE_EXPRESSION
+| SIMPLE_EXPRESSION (*@\textquoteleft@*)relop(*@\textquoteright@*) SIMPLE_EXPRESSION
+# SIMPLE_EXPRESSION = TERM | SIGN TERM | SIMPLE_EXPRESSION (*@\textquoteleft@*)addop(*@\textquoteright@*) TERM
+# TERM = FACTOR | TERM (*@\textquoteleft@*)mulop(*@\textquoteright@*) FACTOR
+# FACTOR = (*@\textquoteleft@*)id(*@\textquoteright@*) | (*@\textquoteleft@*)num(*@\textquoteright@*) | (*@\textquoteleft@*)((*@\textquoteleft@*) EXPRESSION (*@\textquoteleft@*))(*@\textquoteright@*)
+# SIGN = (*@\textquoteleft@*)+(*@\textquoteright@*) | (*@\textquoteleft@*)-(*@\textquoteleft@*)
+\end{lstlisting}
+
+Parsing \texttt{examples/valid\_program.java} with it gives \texttt{Parsing succeeded with no errors.} (exit code 0),
+with 80 sentential forms. The \texttt{=} appears where \S\ref{sec:valid} shows \texttt{assign}:
+\begin{lstlisting}[style=deriv]
+METHOD_BODY
+STATEMENT_LIST
+STATEMENT STATEMENT_LIST'
+DECLARATION STATEMENT_LIST'
+PRIMITIVE_TYPE id ; STATEMENT_LIST'
+int id ; STATEMENT_LIST'
+int id ; STATEMENT STATEMENT_LIST'
+int id ; ASSIGNMENT STATEMENT_LIST'
+int id ; id = EXPRESSION ; STATEMENT_LIST'
+int id ; id = SIMPLE_EXPRESSION EXPRESSION' ; STATEMENT_LIST'
+\end{lstlisting}
+\centerline{\small\itshape $\vdots$\ lines omitted for space (the full file is produced by \texttt{parser\_main})}
+
+The \texttt{LHS ::= RHS} form from the statement's format description is accepted too, with and without the leading \texttt{\#}. With the
+program from \S\ref{sec:pdfprog}, this grammar gives the same 4 recoveries.
+
+\subsection{Non-LL(1) grammar}\label{sec:nonll1}
+Without \texttt{-{}-transform}, the original left-recursive grammar is not LL(1). The tool prints every conflict and stops:
+\begin{lstlisting}[style=console]
+Error: the grammar is not LL(1).
+  LL(1) conflict at M[STATEMENT_LIST, float]: 'STATEMENT_LIST -> STATEMENT' vs 'STATEMENT_LIST -> STATEMENT_LIST STATEMENT'
+  LL(1) conflict at M[STATEMENT_LIST, id]: 'STATEMENT_LIST -> STATEMENT' vs 'STATEMENT_LIST -> STATEMENT_LIST STATEMENT'
+  LL(1) conflict at M[STATEMENT_LIST, if]: 'STATEMENT_LIST -> STATEMENT' vs 'STATEMENT_LIST -> STATEMENT_LIST STATEMENT'
+  LL(1) conflict at M[STATEMENT_LIST, int]: 'STATEMENT_LIST -> STATEMENT' vs 'STATEMENT_LIST -> STATEMENT_LIST STATEMENT'
+  LL(1) conflict at M[STATEMENT_LIST, while]: 'STATEMENT_LIST -> STATEMENT' vs 'STATEMENT_LIST -> STATEMENT_LIST STATEMENT'
+  LL(1) conflict at M[EXPRESSION, (]: 'EXPRESSION -> SIMPLE_EXPRESSION' vs 'EXPRESSION -> SIMPLE_EXPRESSION 'relop' SIMPLE_EXPRESSION'
+  LL(1) conflict at M[EXPRESSION, addop]: 'EXPRESSION -> SIMPLE_EXPRESSION' vs 'EXPRESSION -> SIMPLE_EXPRESSION 'relop' SIMPLE_EXPRESSION'
+  LL(1) conflict at M[EXPRESSION, id]: 'EXPRESSION -> SIMPLE_EXPRESSION' vs 'EXPRESSION -> SIMPLE_EXPRESSION 'relop' SIMPLE_EXPRESSION'
+  LL(1) conflict at M[EXPRESSION, num]: 'EXPRESSION -> SIMPLE_EXPRESSION' vs 'EXPRESSION -> SIMPLE_EXPRESSION 'relop' SIMPLE_EXPRESSION'
+  LL(1) conflict at M[SIMPLE_EXPRESSION, (]: 'SIMPLE_EXPRESSION -> TERM' vs 'SIMPLE_EXPRESSION -> SIMPLE_EXPRESSION 'addop' TERM'
+  LL(1) conflict at M[SIMPLE_EXPRESSION, addop]: 'SIMPLE_EXPRESSION -> SIGN TERM' vs 'SIMPLE_EXPRESSION -> SIMPLE_EXPRESSION 'addop' TERM'
+  LL(1) conflict at M[SIMPLE_EXPRESSION, id]: 'SIMPLE_EXPRESSION -> TERM' vs 'SIMPLE_EXPRESSION -> SIMPLE_EXPRESSION 'addop' TERM'
+  LL(1) conflict at M[SIMPLE_EXPRESSION, num]: 'SIMPLE_EXPRESSION -> TERM' vs 'SIMPLE_EXPRESSION -> SIMPLE_EXPRESSION 'addop' TERM'
+  LL(1) conflict at M[TERM, (]: 'TERM -> FACTOR' vs 'TERM -> TERM 'mulop' FACTOR'
+  LL(1) conflict at M[TERM, id]: 'TERM -> FACTOR' vs 'TERM -> TERM 'mulop' FACTOR'
+  LL(1) conflict at M[TERM, num]: 'TERM -> FACTOR' vs 'TERM -> TERM 'mulop' FACTOR'
+Try --transform to eliminate left recursion and left factor it.
+\end{lstlisting}
+\section{Bonus: Transformations on Other Grammars}\label{sec:bonus}
+The statement says the bonus will be tested with a different grammar. These runs use the same tool on other grammars.
+\subsection{Expression grammar (\texttt{::=} syntax)}
+A classic arithmetic grammar with array access. Left recursion is removed from \texttt{E} and \texttt{T}, and \texttt{F} is left factored.
+
+\noindent\begin{minipage}[t]{0.48\textwidth}\textbf{Input} (7 LL(1) conflicts)
+\begin{lstlisting}[style=code]
+# E ::= E '+' T | E '-' T | T
+# T ::= T '*' F | F
+# F ::= '(' E ')' | 'id' | 'id' '[' E ']'
+\end{lstlisting}
+\end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\textbf{After \texttt{-{}-transform}} (\textcolor{okgreen}{0 conflicts})
+\begin{lstlisting}[style=code]
+# E = T E'
+# T = F T'
+# F = '(' E ')' | 'id' F'
+# E' = '+' T E' | '-' T E' | \L
+# T' = '*' F T' | \L
+# F' = \L | '[' E ']'
+\end{lstlisting}
+\end{minipage}
+\subsection{Multi-level left factoring}
+Three alternatives share \texttt{\textquotesingle{}int\textquotesingle{} \textquotesingle{}id\textquotesingle{}}, and two of them also share \texttt{\textquotesingle{}=\textquotesingle{}}, so factoring is applied twice.
+
+\noindent\begin{minipage}[t]{0.48\textwidth}\textbf{Input} (2 LL(1) conflicts)
+\begin{lstlisting}[style=code]
+# DECL = 'int' 'id' ';' | 'int' 'id' '=' 'num' ';' | 'int' 'id' '=' 'id' ';'
+\end{lstlisting}
+\end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\textbf{After \texttt{-{}-transform}} (\textcolor{okgreen}{0 conflicts})
+\begin{lstlisting}[style=code]
+# DECL = 'int' 'id' DECL'
+# DECL' = ';' | '=' DECL''
+# DECL'' = 'num' ';' | 'id' ';'
+\end{lstlisting}
+\end{minipage}
+\subsection{Indirect left recursion (a limitation)}
+\texttt{S} starts with \texttt{A}, and \texttt{A} starts with \texttt{S}. The tool substitutes \texttt{S} into \texttt{A} and removes the resulting immediate recursion, so no left recursion is left.
+
+\noindent\begin{minipage}[t]{0.48\textwidth}\textbf{Input} (4 LL(1) conflicts)
+\begin{lstlisting}[style=code]
+# S = A 'a' | 'b'
+# A = A 'c' | S 'd' | 'e'
+\end{lstlisting}
+\end{minipage}\hfill\begin{minipage}[t]{0.48\textwidth}\textbf{After \texttt{-{}-transform}} (\textcolor{errred}{2 conflicts remain})
+\begin{lstlisting}[style=code]
+# S = A 'a' | 'b'
+# A = 'b' 'd' A' | 'e' A'
+# A' = 'c' A' | 'a' 'd' A' | \L
+\end{lstlisting}
+\end{minipage}
+\begin{lstlisting}[style=console]
+LL(1) conflict at M[S, b]: 'S -> A 'a'' vs 'S -> 'b''
+LL(1) conflict at M[A', a]: 'A' -> 'a' 'd' A'' vs 'A' -> \L'
+\end{lstlisting}
+\note{The left recursion is removed, but two conflicts remain. Both come from common prefixes hidden behind a non-terminal: \texttt{S $\to$ A \textquotesingle{}a\textquotesingle{}}
+and \texttt{S $\to$ \textquotesingle{}b\textquotesingle{}} can both start with \texttt{b} because \texttt{A $\to$ \textquotesingle{}b\textquotesingle{} \textquotesingle{}d\textquotesingle{} A\textquotesingle{}}, and after \texttt{\textquotesingle{}a\textquotesingle{}} the rule
+\texttt{A\textquotesingle{}} cannot tell \texttt{\textquotesingle{}a\textquotesingle{} \textquotesingle{}d\textquotesingle{}} from the final \texttt{\textquotesingle{}a\textquotesingle{}} of \texttt{S}. Removing them requires substituting \texttt{A} into
+\texttt{S} before factoring, which our left factoring does not do (assumption~\ref{as:bonus}). The language itself is LL(1): the grammar below
+generates the same strings (checked for every string up to length 8) and the tool builds its table with 0 conflicts.}
+\begin{lstlisting}[style=code]
+# S = 'b' S1 | 'e' Y
+# S1 = \L | 'd' Y
+# Y = 'c' Y | 'a' Z
+# Z = 'd' Y | \L
+\end{lstlisting}
+\section{Verification}
+\subsection*{Unit and integration tests}
+\textbf{146 / 146} GoogleTest tests pass, in 13 suites.
+
+\begin{center}\begin{tabular}{lr}\toprule\textbf{Test suite} & \textbf{Tests}\\\midrule
+\texttt{CFGParserTest} & 8\\
+\texttt{DFAConstruction} & 11\\
+\texttt{DFAMinimization} & 10\\
+\texttt{FirstFollowTest} & 6\\
+\texttt{GrammarTest} & 7\\
+\texttt{GrammarTransformerTest} & 19\\
+\texttt{LexerRulesTest} & 1\\
+\texttt{ParseTableBuilderTest} & 6\\
+\texttt{ParseTableTest} & 5\\
+\texttt{PredictiveParserTest} & 18\\
+\texttt{RegexParserTest} & 21\\
+\texttt{RuleParserTest} & 13\\
+\texttt{ThompsonConstructorTest} & 21\\
+\textbf{Total} & \textbf{146}\\
+\bottomrule\end{tabular}\end{center}
+
+\subsection*{Checks against independent implementations}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.2cm}Y>{\raggedright\arraybackslash}p{2.4cm}}\toprule
+\textbf{What was checked} & \textbf{How} & \textbf{Result}\\\midrule
+FIRST and FOLLOW sets & 4,619 random grammars, compared with an independent reachability-based implementation & \textcolor{okgreen}{0 differences}\\
+LL(1) conflict detection & The same grammars, compared with the textbook LL(1) condition & \textcolor{okgreen}{0 differences}\\
+Parser accepts exactly the language & 1,678,040 parses of every string up to length 5, compared with brute-force membership & \textcolor{okgreen}{0 differences}\\
+Each derivation line is one leftmost step & Every accepted string: each line follows from the previous one by expanding the leftmost non-terminal & \textcolor{okgreen}{0 errors}\\
+Grammar transformation keeps the language & Random grammars before and after the transformation, all strings up to length 4 & \textcolor{okgreen}{0 differences}\\
+Lexer (library and generated) & 80,000 random lines with both rule files, compared with a longest-match reference lexer & \textcolor{okgreen}{0 differences}\\
+DFA minimality & Every pair of the 44 states is distinguishable & \textcolor{okgreen}{Minimal}\\
+Robustness & Built with AddressSanitizer and UndefinedBehaviorSanitizer; 240 runs on randomly corrupted grammar, rules and program files & \textcolor{okgreen}{No crash or hang}\\\bottomrule
+\end{tabularx}
+\section{Assumptions and Justifications}\label{sec:assume}
+\begin{enumerate}
+\item \textbf{Terminals match token classes.} In our grammar file the terminals are the lexer's token classes (\texttt{id}, \texttt{num}, \texttt{assign}, \texttt{relop}, \texttt{addop}, \texttt{mulop}, keywords and punctuation), so tokens map directly to table columns. For grammars that name an operator by its symbol, like the PDF's \texttt{\textquotesingle{}=\textquotesingle{}}, \texttt{\textquotesingle{}+\textquotesingle{}} and \texttt{\textquotesingle{}-\textquotesingle{}}, the parser also tries the token's lexeme. This is done only for operator lexemes, so an identifier named \texttt{num} is never taken for the terminal \texttt{\textquotesingle{}num\textquotesingle{}}.
+\item \textbf{Both rule syntaxes.} The statement describes \texttt{LHS ::= RHS}, but its example file uses \texttt{\# LHS = RHS}; both are accepted. Curly quotes are converted because copying the grammar out of the PDF produces them.
+\item \textbf{Keywords before identifiers.} Keywords get a higher priority than all regular expressions, so \texttt{if}, \texttt{while} and \texttt{int} are never identifiers, while longer words such as \texttt{iff} still match \texttt{id} by longest match.
+\item \textbf{Derivation of the transformed grammar.} Predictive parsing needs a grammar without left recursion, so the derivation uses the transformed grammar's non-terminals (\texttt{STATEMENT\_LIST\textquotesingle{}}, \texttt{EXPRESSION\textquotesingle{}}, \ldots). It derives the same language as the given grammar. Terminals are printed by name (\texttt{id}, \texttt{num}).
+\item \textbf{Error lines in the derivation file.} Lines that start with \texttt{***} are error reports, not sentential forms. They are placed at the step where the error happened so that the recovery can be followed; removing them leaves the pure derivation.
+\item \textbf{Mandatory \texttt{else}.} The given grammar requires \texttt{else} after every \texttt{if}. The statement's own test program omits it, so it is parsed with error recovery (\S\ref{sec:pdfprog}).
+\item \textbf{One identifier per declaration.} The grammar has \texttt{DECLARATION = PRIMITIVE\_TYPE \textquotesingle{}id\textquotesingle{} \textquotesingle{};\textquotesingle{}}, so the Phase~1 program's comma list is a syntax error and exercises recovery (\S\ref{sec:phase1}).
+\item \textbf{Termination at end of input.} If the table has no entry for $(A, \$)$, the end of input cannot be skipped, so $A$ is popped instead. Every recovery step pops the stack or consumes a token, so parsing always ends.
+\item \textbf{Non-LL(1) input.} If the table has any conflict, all conflicts are printed with their cell and productions, and parsing is not attempted.
+\item \label{as:bonus}\textbf{Limits of the bonus transformation.} Left factoring works on alternatives that literally share leading symbols; it does not substitute non-terminals to find hidden common prefixes. For such grammars the remaining conflicts are reported (\S\ref{sec:bonus}).
+\end{enumerate}
+\end{document}
