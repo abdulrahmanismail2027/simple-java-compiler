@@ -560,3 +560,22 @@ TEST(GrammarTransformerTest, EliminatesHiddenLeftRecursionWhenNullableNonTermina
         EXPECT_NE(prod.rhs.front(), c);
     }
 }
+
+TEST(GrammarTransformerTest, PreservesAndTransformsStandaloneUnreachableRules) {
+    const Grammar input = CFGParser::parseString(
+        "# S = 'a' S | 'b' X\n"
+        "# X = Z 'c' | Z 'd'\n"
+        "# Y = Y 'e' | 'f'\n"
+        "# Z = 'q'\n");
+    const Grammar transformed = transformGrammar(input);
+
+    const std::string expected =
+        "# S = 'a' S | 'b' X\n"
+        "# X = Z X'\n"
+        "# Z = 'q'\n"
+        "# Y = 'f' Y'\n"
+        "# Y' = 'e' Y' | \\L\n"
+        "# X' = 'c' | 'd'\n";
+    EXPECT_EQ(formatGrammar(transformed), expected);
+    EXPECT_FALSE(buildLL1ParseTable(transformed).hasConflicts());
+}

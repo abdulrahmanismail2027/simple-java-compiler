@@ -20,13 +20,13 @@ void pushUnique(std::vector<T>& items, T value) {
     }
 }
 
-void removeUnreachableNonTerminals(Grammar& grammar) {
+std::unordered_set<Symbol> computeReachableNonTerminals(const Grammar& grammar) {
+    std::unordered_set<Symbol> reachable;
     if (!grammar.hasStartSymbol()) {
-        return;
+        return reachable;
     }
 
     const Symbol& start = grammar.getStartSymbol();
-    std::unordered_set<Symbol> reachable;
     std::vector<Symbol> queue;
 
     reachable.insert(start);
@@ -42,10 +42,22 @@ void removeUnreachableNonTerminals(Grammar& grammar) {
             }
         }
     }
+    return reachable;
+}
 
+void removeUnreachableNonTerminals(
+    Grammar& grammar,
+    const std::unordered_set<Symbol>& initially_reachable
+) {
+    if (!grammar.hasStartSymbol()) {
+        return;
+    }
+
+    const Symbol& start = grammar.getStartSymbol();
+    const std::unordered_set<Symbol> reachable = computeReachableNonTerminals(grammar);
     const std::vector<Symbol> all_non_terminals = grammar.getNonTerminals();
     for (const Symbol& nt : all_non_terminals) {
-        if (nt != start && !reachable.contains(nt)) {
+        if (nt != start && initially_reachable.contains(nt) && !reachable.contains(nt)) {
             grammar.removeNonTerminal(nt);
         }
     }
@@ -243,6 +255,9 @@ Grammar eliminateLeftRecursion(const Grammar& grammar) {
         return result;
     }
 
+    const std::unordered_set<Symbol> initially_reachable =
+        computeReachableNonTerminals(result);
+
     std::vector<Symbol> ordered_non_terminals;
     for (const Symbol& nt : result.getNonTerminals()) {
         if (!result.getProductionsFor(nt).empty()) {
@@ -304,7 +319,7 @@ Grammar eliminateLeftRecursion(const Grammar& grammar) {
         }
     }
 
-    removeUnreachableNonTerminals(result);
+    removeUnreachableNonTerminals(result, initially_reachable);
     return result;
 }
 
